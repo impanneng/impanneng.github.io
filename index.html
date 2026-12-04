@@ -119,6 +119,20 @@ footer{border-top:1px solid var(--line);padding:28px 0 44px;color:var(--muted);f
 .rv{opacity:0;transform:translateY(16px);transition:opacity .6s,transform .6s}
 .rv.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.rv{opacity:1;transform:none}}
+.admin{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);z-index:90;background:#0b0b0d;border-left:1px solid var(--line);padding:20px;overflow:auto;box-shadow:-20px 0 60px rgba(0,0,0,.6)}
+.admin.hide{display:none}
+.admin h3,.alogin h3{font-family:var(--display);margin:0 0 8px;color:var(--accent)}
+.admin label{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 4px}
+.admin input,.admin textarea{margin-top:4px;padding:10px 12px;font-size:.92rem}
+.admin input[type=color]{height:42px;padding:4px}
+.admin textarea{min-height:80px;font-family:ui-monospace,Menlo,monospace}
+.hint{font-size:.85rem;color:var(--muted);margin:6px 0}
+.arow{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.abtn{border:1px solid var(--accent);background:var(--accent);color:#fff;padding:9px 16px;border-radius:999px;font:700 .9rem var(--body);cursor:pointer}
+.arow .abtn:nth-child(n+2){background:transparent}
+#adminBtn{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:91;box-shadow:0 8px 30px rgba(255,59,31,.4)}
+.alogin{position:fixed;inset:0;margin:auto;width:min(340px,92vw);height:fit-content;z-index:95;background:#0b0b0d;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 30px 80px #000}
+.alogin input{margin:8px 0 12px}
 </style>
 <noscript><style>.rv{opacity:1;transform:none}</style></noscript>
 </head>
@@ -198,13 +212,15 @@ var CONFIG={
   contact:{title:["Contact","Me"],text:"Let’s build something great together. Have a project in mind or just want to chat about the latest in web tech? Drop me a message and I’ll get back to you as soon as I can.",
     formTitle:["Send","Email"],email:"hello@example.com",
     whatsapp:"66800000000",whatsappNote:"Need help? Contact me",         // number with country code, no + or spaces
-    address:"Ubon Ratchathani, Thailand",mapUrl:"https://www.google.com/maps/search/?api=1&query=Ubon+Ratchathani"}
+    address:"Ubon Ratchathani, Thailand",mapUrl:"https://www.google.com/maps/search/?api=1&query=Ubon+Ratchathani"},
+  adminHash:"8650fd1ad9bcef819fa7ab1f2eabee8572e1759779b5a9d46eb161cd697a314e"   // owner passcode (hashed). Default passcode: owner-2026. Change it in the editor!
 };
 /* ============================================== */
 
 (function(){
   "use strict";
-  var C=CONFIG,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var C=CONFIG;try{var ov=JSON.parse(localStorage.getItem("cfg_override")||"null");if(ov)C=ov}catch(e){}
+  var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
   function $(i){return document.getElementById(i)}
   function h(t,a,k){var e=document.createElement(t);for(var n in a||{}){if(n==="text")e.textContent=a[n];else e.setAttribute(n,a[n])}(k||[]).forEach(function(c){e.appendChild(c)});return e}
   function title(id,p){var e=$(id);e.textContent=p[0]+" ";e.appendChild(h("em",{text:p[1]}))}
@@ -275,6 +291,60 @@ var CONFIG={
     var io3=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){document.querySelectorAll(".links a").forEach(function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+e.target.id)})}})},{rootMargin:"-45% 0px -50% 0px"});
     document.querySelectorAll("main section").forEach(function(s){io3.observe(s)});
   }else{rv.forEach(function(el){el.classList.add("in")});cnt.forEach(count)}
+
+  /* ---------- owner editor: invisible to visitors, opens at  yoursite/#admin ---------- */
+  (function(){
+    var W=JSON.parse(JSON.stringify(C)),inputs=[],json,pwNew,msg;
+    var F=[["Brand name","brand"],["Accent color","accent","color"],["Photo file or URL","photo"],["Welcome text","welcome"],["Main heading","heading"],["Intro","intro","area"],["Email","contact.email"],["WhatsApp number","contact.whatsapp"],["Address","contact.address"]];
+    function dig(o,p,v){var k=p.split("."),i;for(i=0;i<k.length-1;i++)o=o[k[i]];if(v===undefined)return o[k[i]];o[k[i]]=v}
+    function sha(t){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2)}).join("")})}
+    function note(t,bad){msg.textContent=t;msg.style.color=bad?"var(--accent)":"#7CE38B"}
+    function sync(){json.value=JSON.stringify(W,null,2)}
+    function save(){var go=function(){localStorage.setItem("cfg_override",JSON.stringify(W));location.reload()};
+      if(pwNew.value){sha(pwNew.value).then(function(x){W.adminHash=x;go()})}else go()}
+    function copy(){var t="var CONFIG="+JSON.stringify(W,null,2)+";";
+      var ok=function(){note("Copied. Replace the whole CONFIG block in index.html with it.")},no=function(){json.value=t;json.select();note("Copy it manually from the box above.",1)};
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,no);else no()}
+    function reset(){localStorage.removeItem("cfg_override");location.reload()}
+    function lock(){sessionStorage.removeItem("adm");history.replaceState(null,"",location.pathname+location.search);location.reload()}
+    function build(){
+      var box=h("aside",{id:"admin",class:"admin","aria-label":"Site editor"});
+      box.appendChild(h("h3",{text:"Site editor"}));
+      box.appendChild(h("p",{class:"hint",text:"Only you can see this. Edits are saved in this browser. To publish them for everyone, press Copy config and paste it into index.html in your GitHub repo."}));
+      F.forEach(function(f){
+        var inp=h(f[2]==="area"?"textarea":"input",{"aria-label":f[0]});
+        if(f[2]==="color")inp.type="color";
+        inp.value=dig(W,f[1])||"";
+        inp.addEventListener("input",function(){dig(W,f[1],inp.value);sync()});
+        inputs.push([inp,f[1]]);box.appendChild(h("label",{text:f[0]},[inp]));
+      });
+      json=h("textarea",{rows:"10",spellcheck:"false","aria-label":"Full config JSON"});
+      json.addEventListener("change",function(){try{W=JSON.parse(json.value);inputs.forEach(function(x){x[0].value=dig(W,x[1])||""});note("Config updated.")}catch(e){note("That JSON is not valid.",1)}});
+      box.appendChild(h("label",{text:"Advanced: full config (JSON)"},[json]));
+      pwNew=h("input",{type:"password",placeholder:"Leave empty to keep the current one","aria-label":"New passcode",autocomplete:"new-password"});
+      box.appendChild(h("label",{text:"New passcode"},[pwNew]));
+      var row=h("div",{class:"arow"});
+      [["Save & preview",save],["Copy config",copy],["Reset to file",reset],["Lock",lock]].forEach(function(b){var x=h("button",{type:"button",class:"abtn",text:b[0]});x.addEventListener("click",b[1]);row.appendChild(x)});
+      box.appendChild(row);msg=h("p",{class:"hint",role:"status"});box.appendChild(msg);
+      document.body.appendChild(box);sync();
+      var t=h("button",{type:"button",id:"adminBtn",class:"abtn",text:"✎ Edit site"});
+      t.addEventListener("click",function(){box.classList.toggle("hide")});document.body.appendChild(t);
+    }
+    function login(){
+      var box=h("div",{id:"adminLogin",class:"alogin"}),pw=h("input",{type:"password",placeholder:"Passcode","aria-label":"Admin passcode",autocomplete:"current-password"}),m=h("p",{class:"hint",role:"status"}),go=h("button",{type:"button",class:"abtn",text:"Unlock"});
+      function tryIt(){
+        if(!window.crypto||!crypto.subtle){m.textContent="This browser can’t check the passcode here. Open the site over HTTPS.";return}
+        sha(pw.value).then(function(x){if(x===C.adminHash){sessionStorage.setItem("adm","1");box.remove();build()}else m.textContent="Wrong passcode."})}
+      go.addEventListener("click",tryIt);pw.addEventListener("keydown",function(e){if(e.key==="Enter")tryIt()});
+      box.appendChild(h("h3",{text:"Owner login"}));box.appendChild(pw);box.appendChild(go);box.appendChild(m);
+      document.body.appendChild(box);pw.focus();
+    }
+    function boot(){
+      if(document.getElementById("admin")||document.getElementById("adminLogin"))return;
+      if(sessionStorage.getItem("adm")==="1")build();else if(location.hash==="#admin")login();
+    }
+    boot();addEventListener("hashchange",boot);
+  })();
 })();
 </script>
 </body>
