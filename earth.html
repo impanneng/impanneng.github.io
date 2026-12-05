@@ -15,17 +15,15 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas:active{cursor:grabbing}
-#reset{position:fixed;right:12px;top:calc(34px + env(safe-area-inset-top,0px));z-index:3;width:34px;height:34px;
+#reset{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:3;width:34px;height:34px;
   border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(15,18,24,.7);color:#9fe3b4;
   font:16px/1 ui-monospace,Menlo,Consolas,monospace;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s}
 #reset.on{opacity:1;pointer-events:auto}
-#credit{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top,0px));
-  font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--fg);opacity:.7;pointer-events:none}
+#credit{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6f8f78}
 #credit b{font-weight:normal;color:transparent;
   background:linear-gradient(90deg,#6f8f78 0%,#6f8f78 38%,#eafff0 50%,#6f8f78 62%,#6f8f78 100%);
   background-size:250% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 3.2s linear infinite}
 @keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
-@media (max-width:620px){#credit{display:none}}
 
 /* ---------- floating code window ---------- */
 #codewin{
@@ -74,11 +72,16 @@ canvas:active{cursor:grabbing}
   #codewin{width:92vw;height:34vh;bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:420px){#lnstat{display:none}}
+/* status bar at the bottom of the window: credit on the left, time + fps on the right */
+#statusbar{flex:none;height:26px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 12px;
+  background:rgba(255,255,255,.04);border-top:1px solid rgba(255,255,255,.08);color:#6b7684;font-size:11px;user-select:none}
+#stats{flex:none;white-space:pre;display:flex;align-items:center}
+#stats i{width:7px;height:7px;border-radius:50%;background:#ff4d6d;margin-right:7px;box-shadow:0 0 6px rgba(255,77,109,.7)}
+#stats span{color:#9aa4b2;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="cv"></canvas></div>
-<div id="credit">art by <b>@impanneng</b> · earth remix · tap the earth = ripple · drag = rotate · Space = replay</div>
 
 <button id="reset" title="Reset view" aria-label="Reset view">⟲</button>
 
@@ -89,6 +92,10 @@ canvas:active{cursor:grabbing}
     <span id="lnstat"></span>
   </div>
   <div id="codebody" tabindex="0"><div id="codelines"></div></div>
+  <div id="statusbar">
+    <span id="credit">art by <b>@impanneng</b></span>
+    <span id="stats"><i></i><span id="statText">t 00.00s · -- fps</span></span>
+  </div>
 </div>
 
 <script>
@@ -109,7 +116,6 @@ const CFG = {
   TILT: 0.41,            // axial tilt (~23.5 degrees)
   EARTH_POINTS: 140000,
   CLOUD_POINTS: 220000,
-  STAR_COUNT: 500,
   WORD: "EARTH",
   INTRO_TEXT: "render(earth)",
   GLITCH: "01<>{}[]#$%&*+=?!ABXZ",
@@ -289,16 +295,7 @@ function buildMoon() {
   return { n, mesh, shade, pid };
 }
 
-function buildStars() {
-  const s = { pos: [], phase: [], pid: [], shade: [] };
-  for (let i = 0; i < CFG.STAR_COUNT; i++) {
-    s.pos.push(-3.6 + 7.2 * rnd(), -2.8 + 5.6 * rnd(), -2.8 + .6 * rnd());
-    s.phase.push(rnd() * TAU); s.pid.push(rnd() * 10000 | 0); s.shade.push(.45 + .5 * rnd());
-  }
-  return s;
-}
-
-const EARTH = buildEarth(), CLOUDS = buildClouds(), MOON = buildMoon(), STARS = buildStars();
+const EARTH = buildEarth(), CLOUDS = buildClouds(), MOON = buildMoon();
 const SAT_MESH = sphereMesh(3, 4);
 const METEOR_HEAD = sphereMesh(10, 16), METEOR_BODY = sphereMesh(4, 6), CORE_MESH = sphereMesh(34, 52);
 
@@ -538,16 +535,6 @@ function plot(x, y, z, nx, ny, nz, r, g, b, gloss, glow, kind, fade, pid) {
 /* ==========================================================================
    6. SCENE: what gets drawn at time t
    ========================================================================== */
-function drawStars(t) {
-  if (t <= .6) return;
-  const appear = smoothstep(.6, 1.6, t);
-  for (let i = 0; i < CFG.STAR_COUNT; i++) {
-    const twinkle = .35 + .65 * (.5 + .5 * Math.sin(t * 3 + STARS.phase[i] * 5)), c = STARS.shade[i];
-    plot(STARS.pos[i*3], STARS.pos[i*3+1], STARS.pos[i*3+2], 0, 0, 1,
-         c * .8, c * .9, c, 0, 0, KIND.STAR, appear * twinkle, STARS.pid[i]);
-  }
-}
-
 // `grow` = { size, limit }: size pops in with an overshoot; limit is the scan line (south to north).
 function drawEarth(t, M, grow) {
   const E = EARTH;
@@ -655,7 +642,6 @@ function renderScene(t) {
   const M = rotation(yaw + U.yaw, CFG.PITCH + U.pitch, CFG.TILT), Mc = rotation(2 * yaw + U.cloud, CFG.PITCH + U.pitch, CFG.TILT);
 
   dissolving = false;
-  drawStars(t);                       // stars never scatter
   if (t <= CFG.GROW_T) return;
 
   dissolving = t > CFG.IMPACT_T;
@@ -757,53 +743,6 @@ function drawIntro(t) {
       if (Math.random() < f) { const v = 255 * f | 0; putChar(g, (col0 + i) * cw, row * ch, v * .55 | 0, v, v * .65 | 0); }
     });
   } else if (t > CFG.DURATION - .28 && blink) putChar("_", mid * cw, row * ch, 220, 255, 225);
-}
-
-// Minimal HUD: time (top centre) and an info block in the top-left corner
-// (moved up from the bottom so the code window never covers it).
-function drawHud(t, letters) {
-  if (t <= 1.3) return;
-  const { W, H } = view, M = rotation(TAU * Math.min(t, CFG.IMPACT_T) / CFG.DURATION + U.yaw, CFG.PITCH + U.pitch, CFG.TILT);
-  const lat = Math.asin(clamp(M[7], -1, 1)) * 180 / Math.PI, lon = Math.atan2(M[6], M[8]) * 180 / Math.PI;
-  const px = Math.max(10, Math.round(12 * Math.min(W / 960, H / 760)));
-  const sign = v => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(2).padStart(6, "0");
-  ctx.save();
-  ctx.font = `${px}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "top";
-  ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.arc(W / 2 - px * 4, px * 1.2, px * .3, 0, TAU); ctx.fill();
-  ctx.fillStyle = "#b8c4bd"; ctx.fillText(`t ${t.toFixed(2)}s`, W / 2 - px * 3.2, px * .6);
-  const x = Math.max(12, W * .03), y = px * 2.4;
-  ctx.fillStyle = "#7e8a84";
-  ctx.fillText("EARTH", x, y);
-  ctx.fillText(`lat ${sign(lat)} lon ${sign(lon)}`, x, y + px * 1.5);
-  ctx.fillText(`letters ${letters}`, x, y + px * 3);
-  ctx.restore();
-  drawCreditLine(t, x, y + px * 4.5, px);
-}
-
-// Animated credit: decodes in from random symbols, then a light band sweeps across the name,
-// with the odd single-character glitch.
-function drawCreditLine(t, x, y, px) {
-  const prefix = "credit ", text = prefix + CFG.CREDIT, start = 1.35;
-  ctx.save();
-  ctx.font = `${px}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "top";
-  const adv = ctx.measureText("M").width, tick = Math.floor(t * 12);
-  const band = ((t - start) % 3.2) / 1.6 * (text.length + 8) - 4; // sweep position (in chars)
-  for (let i = 0; i < text.length; i++) {
-    const appear = start + i * .025, solid = start + .2 + i * .045;
-    if (t < appear) break;
-    let g = text[i];
-    const hash = Math.abs(Math.sin(tick * 12.9898 + i * 78.233) * 43758.5453) % 1;
-    if (t < solid || (i >= prefix.length && hash > .992)) g = randomGlitch();
-    if (i >= prefix.length) {
-      const k = Math.max(0, 1 - Math.abs(i - band) / 3);       // 0..1 inside the light band
-      ctx.fillStyle = `rgb(${140 + 115 * k | 0},${215 + 40 * k | 0},${175 + 80 * k | 0})`;
-      ctx.shadowColor = "rgba(150,255,200,.8)"; ctx.shadowBlur = 6 * k;
-    } else { ctx.fillStyle = "#7e8a84"; ctx.shadowBlur = 0; }
-    ctx.fillText(g, x + i * adv, y);
-  }
-  const typing = t < start + .2 + text.length * .045;
-  if (typing && (t * 6) % 1 < .5) { ctx.fillStyle = "#dfffe8"; ctx.fillText("_", x + text.length * adv, y); }
-  ctx.restore();
 }
 
 // Finale overlay: a fireball flashes at the impact point and shock rings of characters ripple outwards.
@@ -967,13 +906,14 @@ function drawFrame(t) {
   renderScene(t);
   fillHoles();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.W, view.H);
-  const letters = drawAscii(t);
+  drawAscii(t);
   drawFinale(t);
   drawIntro(t);
-  drawHud(t, letters);
   drawBloom();
 }
 
+const statText = document.getElementById("statText");
+let fpsFrames = 0, fpsT = 0, fpsVal = 0, statT = 0;   // frame counter for the fps read-out
 let startTime = performance.now(), lastT = 0, lastTs = null;
 function loop(ts) {
   const dt = lastTs === null ? 0 : Math.min(.1, (ts - lastTs) / 1000);
@@ -983,6 +923,12 @@ function loop(ts) {
   if (t < lastT) buf.firstOn.fill(Infinity); // new loop: let the glitch play again
   lastT = t;
   drawFrame(t);
+  fpsFrames++;
+  if (ts - fpsT >= 500) { fpsVal = fpsFrames * 1000 / (ts - fpsT); fpsFrames = 0; fpsT = ts; }
+  if (ts - statT >= 100) { // update the window's status bar a few times per second
+    statT = ts;
+    statText.textContent = `t ${t.toFixed(2).padStart(5, "0")}s · ${String(Math.round(fpsVal)).padStart(2, " ")} fps`;
+  }
   requestAnimationFrame(loop);
 }
 
