@@ -5,10 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>impanneng</title>
 <script>
-  // Lite mode: off by default, force it with ?lite in the URL
+  // Lite mode: ?lite / ?full in the URL force it; otherwise the saved choice (localStorage) is used; default OFF
   (function () {
     const q = new URLSearchParams(location.search);
-    const lite = q.has("lite") && !q.has("full");   // lite is OFF by default; add ?lite to the URL to force it
+    let lite = false;
+    if (q.has("full")) lite = false;
+    else if (q.has("lite")) lite = true;
+    else { try { lite = localStorage.getItem("lite") === "1"; } catch (e) {} }
     if (lite) document.documentElement.classList.add("lite");
   })();
 </script>
@@ -339,9 +342,7 @@
 
   .frame { animation: spin 5s linear infinite, float 6s ease-in-out infinite; }
   @keyframes float { 50% { translate: 0 -4px; } }
-  /* gyro / pointer tilt (values set from JS) */
-  .frame { --rx: 0deg; --ry: 0deg; transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));
-    transform-origin: 50% 50%; will-change: transform; }
+  .frame { transform-origin: 50% 50%; will-change: transform; }
 
   body { padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) clamp(28px, 5vw, 56px);
     min-height: 100vh; min-height: 100dvh;
@@ -459,8 +460,31 @@
     font-size: clamp(14px, calc(1vw + 1.2vh), 22px); white-space: nowrap;
     letter-spacing: .3em; color: var(--text); opacity: .22; transition: opacity .5s; }
   .en-cta b { color: var(--accent); font-weight: 400; }
-  #enter.ready .en-cta { opacity: 1; animation: ctaPulse 1.8s ease-in-out infinite; }
+  #enter.ready .en-cta { opacity: 1; animation: ctaPulse 1.8s ease-in-out infinite;
+    text-shadow: 0 0 14px rgba(227,23,62,.65); }
   @keyframes ctaPulse { 50% { opacity: .4; } }
+  /* waiting indicator while the rose is still blooming */
+  .en-wait { margin: clamp(8px, 1.6vh, 14px) auto 0; display: flex; flex-direction: column; align-items: center; gap: 7px;
+    font-family: "Silkscreen", monospace; font-size: 10px; letter-spacing: .3em; color: var(--muted);
+    transition: opacity .4s, visibility .4s; }
+  .en-wait .dots i { display: inline-block; width: 4px; height: 4px; margin: 0 3px; background: var(--accent);
+    animation: waitDot 1.2s ease-in-out infinite; }
+  .en-wait .dots i:nth-child(2) { animation-delay: .2s; }
+  .en-wait .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes waitDot { 0%, 80%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  .en-wait .bar { width: clamp(90px, 18vw, 150px); height: 2px; background: var(--line); overflow: hidden; }
+  .en-wait .bar i { display: block; width: 100%; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+  #enter.ready .en-wait { opacity: 0; visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .en-wait .dots i { animation: none; opacity: .7; } }
+  /* lite mode toggle */
+  .lite-toggle { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 120;
+    font-family: "Silkscreen", monospace; font-size: 9px; letter-spacing: .2em; line-height: 1; padding: 7px 10px;
+    color: var(--muted); background: rgba(12,12,14,.7); border: 1px solid var(--line); border-radius: 0; cursor: pointer;
+    transition: color .25s, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
+  .lite-toggle:hover, .lite-toggle:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+  .lite-toggle b { font-weight: 400; color: var(--dim); }
+  .lite-toggle[aria-pressed="true"] { color: var(--text); border-color: var(--accent-2); }
+  .lite-toggle[aria-pressed="true"] b { color: var(--accent); }
   /* ====== 3D ASCII rose (canvas, sized by JS to fit the screen) ====== */
   .en-rose { display: block; margin: 0 auto clamp(6px, 1.5vh, 14px); max-width: 100%; pointer-events: none; user-select: none;
     filter: drop-shadow(0 0 8px rgba(227,23,62,.4)); transition: filter .6s; }
@@ -613,8 +637,15 @@
   <div class="en-box">
     <canvas class="en-rose" id="en-rose" aria-hidden="true"></canvas>
     <div class="en-cta"><b>[</b> click to enter <b>]</b></div>
+    <div class="en-wait" id="en-wait" aria-hidden="true">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="txt">BLOOMING</span>
+      <span class="bar"><i id="en-wait-bar"></i></span>
+    </div>
   </div>
 </div>
+
+<button type="button" class="lite-toggle" id="lite-toggle" aria-pressed="false" title="Toggle lite mode (reduces effects)">LITE: <b>OFF</b></button>
 
 <div class="logo fly t" style="--d:.1s">IMPANNENG.XYZ</div>
 
@@ -864,77 +895,21 @@
     if (!lq) { lq = true; requestAnimationFrame(() => { lq = false; moveLight(lx, ly); }); }
   });
 
-  // ====== Gyro tilt: the frame leans with the phone (finger drag / mouse pointer as fallback) ======
-  const tilt = (() => {
-    const frame = document.querySelector(".frame"), cardEl = document.querySelector(".card");
-    const MAX = 12;                         // max lean in degrees
-    const DEBUG = new URLSearchParams(location.search).has("debug");
-    let tx = 0, ty = 0, cx = 0, cy = 0;     // target / current, each -1..1
-    let base = null, running = false, gyroOn = false, perm = "unknown", dbg = null;
-    const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
-
-    if (DEBUG) {
-      dbg = document.createElement("pre");
-      dbg.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;margin:0;padding:8px 10px;font:11px/1.4 monospace;color:#0f0;background:rgba(0,0,0,.8);border-radius:6px;pointer-events:none;white-space:pre";
-      document.body.appendChild(dbg);
-    }
-    const log = (extra = "") => { if (dbg) dbg.textContent =
-      "secure: " + isSecureContext + "\nsensor api: " + !!window.DeviceOrientationEvent +
-      "\npermission: " + perm + "\ngyro events: " + gyroOn + "\ntilt: " + cx.toFixed(2) + ", " + cy.toFixed(2) + extra; };
-
-    function loop() {
-      cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
-      frame.style.setProperty("--ry", (cx * MAX).toFixed(2) + "deg");
-      frame.style.setProperty("--rx", (cy * MAX).toFixed(2) + "deg");
-      cardEl.style.setProperty("--mx", (cardEl.offsetWidth * (0.5 + cx * 0.5)) + "px");   // light slides with the lean
-      cardEl.style.setProperty("--my", (cardEl.offsetHeight * (0.5 + cy * 0.5)) + "px");
-      log();
-      if (Math.abs(tx - cx) > 0.002 || Math.abs(ty - cy) > 0.002) requestAnimationFrame(loop);
-      else running = false;
-    }
-    const kick = () => { if (!running) { running = true; requestAnimationFrame(loop); } };
-
-    function onOrient(e) {
-      if (e.beta == null || e.gamma == null) return;
-      gyroOn = true;
-      const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-      let lr = e.gamma, fb = e.beta;                       // left-right, front-back
-      if (ang === 90)       { lr = e.beta;  fb = -e.gamma; }
-      else if (ang === -90 || ang === 270) { lr = -e.beta; fb = e.gamma; }
-      else if (ang === 180) { lr = -e.gamma; fb = -e.beta; }
-      if (!base) base = { lr, fb };                        // however you hold it first = "flat"
-      base.lr += (lr - base.lr) * 0.004; base.fb += (fb - base.fb) * 0.004;   // slowly re-centre
-      tx = clamp((lr - base.lr) / 25); ty = clamp((fb - base.fb) / 25);
-      kick();
-    }
-    function listen() { addEventListener("deviceorientation", onOrient, true); }
-
-    // fallback: finger drag (touch) or mouse hover leans the frame toward the pointer
-    let dragging = false;
-    const toward = e => { tx = -clamp((e.clientX / innerWidth - 0.5) * 2); ty = clamp((e.clientY / innerHeight - 0.5) * 2); kick(); };
-    addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") { dragging = true; if (!gyroOn) toward(e); } }, { passive: true });
-    addEventListener("pointermove", e => {
-      if (gyroOn) return;
-      if (e.pointerType === "mouse" || dragging) toward(e);
-    }, { passive: true });
-    const release = () => { dragging = false; if (!gyroOn) { tx = ty = 0; kick(); } };
-    addEventListener("pointerup", release, { passive: true });
-    addEventListener("pointercancel", release, { passive: true });
-    document.addEventListener("pointerleave", release);
-
-    // Android / most browsers: just listen. iOS 13+: needs a permission prompt triggered by a tap.
-    const DOE = window.DeviceOrientationEvent;
-    const needsAsk = DOE && typeof DOE.requestPermission === "function";
-    function ask() {
-      if (!needsAsk || perm === "granted") return;
-      DOE.requestPermission().then(r => { perm = r; log(); })
-        .catch(err => { perm = "error: " + (err && err.name); log(); });
-    }
-    if (DOE) { if (!needsAsk) perm = "not needed"; listen(); }   // always listen; on iOS events only start after Allow
-    // keep asking on taps until the person answers (iOS only allows the prompt from a tap)
-    if (needsAsk) addEventListener("pointerup", () => { if (perm === "unknown") ask(); }, { passive: true });
-    log();
-    return { ask };
+  // ====== Lite mode toggle (saved in localStorage; ?lite / ?full in the URL still force it) ======
+  (() => {
+    const btn = document.getElementById("lite-toggle"), root = document.documentElement;
+    const label = () => {
+      const on = root.classList.contains("lite");
+      btn.setAttribute("aria-pressed", on);
+      btn.innerHTML = "LITE: <b>" + (on ? "ON" : "OFF") + "</b>";
+    };
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      const on = root.classList.toggle("lite");
+      try { localStorage.setItem("lite", on ? "1" : "0"); } catch (err) {}
+      label();
+    });
+    label();
   })();
 
   const start = Date.now();
@@ -1420,6 +1395,7 @@
     return { create };
   })();
 
+  const waitBar = $("en-wait-bar");
   const roseEl = $("en-rose");
   const rctx = roseEl.getContext("2d");
   const roseStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1490,7 +1466,8 @@
     bloomDone = true;                                   // unlocks click / keyboard
     roseEl.classList.add("done");
     enter.setAttribute("aria-busy", "false");
-    enter.classList.add("ready");
+    enter.classList.add("ready");                       // hides the waiting indicator, lights up the CTA
+    waitBar.style.transform = "scaleX(1)";
   }
   let rzTimer = 0;
   addEventListener("resize", () => { clearTimeout(rzTimer); rzTimer = setTimeout(() => { if (!enter.isConnected) return; layoutRose(); if (roseStill) paintRose(roseStillT, roseStillT, -1); }, 120); });
@@ -1500,6 +1477,7 @@
     [0.6, 2.2, 3.6, 5.0, BLOOM_T].forEach((st, i) => setTimeout(() => {
       if (entered || !enter.isConnected) return;
       roseStillT = st; paintRose(st, st, -1);
+      waitBar.style.transform = "scaleX(" + Math.min(st / BLOOM_T, 1).toFixed(3) + ")";
       if (st === BLOOM_T) finishBloom();
     }, 300 + i * 650));
     paintRose(0, 0, -1);
@@ -1512,6 +1490,7 @@
         const ts = Math.max(0, (now - t0) / 1000 * SPEED);
         const tb = blowAt < 0 ? 0 : (now - blowAt) / 1000;
         paintRose(Math.min(ts, BLOOM_T), ts, tb);
+        waitBar.style.transform = "scaleX(" + Math.min(ts / BLOOM_T, 1).toFixed(3) + ")";
         if (ts >= BLOOM_T) finishBloom();
       }
       requestAnimationFrame(tick);
@@ -1527,9 +1506,10 @@
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
   }
-  enter.addEventListener("click", () => { if (!bloomDone) return; tilt.ask(); go(); });
+  enter.addEventListener("click", () => { if (!bloomDone) return; go(); });
   document.addEventListener("keydown", e => {
     if (!bloomDone) { if (e.key === "Tab" && !entered) { e.preventDefault(); enter.focus(); } return; }   // locked until the rose is fully open
+    if (e.target && e.target.closest && e.target.closest("#lite-toggle")) return;   // the Lite button must not trigger entering
     if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) go();
   });
   enter.focus();
