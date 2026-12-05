@@ -338,7 +338,10 @@
   @keyframes sweep { 0%, 70% { transform: translateX(-150%); } 100% { transform: translateX(325%); } }
 
   .frame { animation: spin 5s linear infinite, float 6s ease-in-out infinite; }
-  @keyframes float { 50% { transform: translateY(-4px); } }
+  @keyframes float { 50% { translate: 0 -4px; } }
+  /* gyro / pointer tilt (values set from JS) */
+  .frame { --rx: 0deg; --ry: 0deg; transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));
+    transform-origin: 50% 50%; will-change: transform; }
 
   body { padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) clamp(28px, 5vw, 56px);
     min-height: 100vh; min-height: 100dvh;
@@ -830,6 +833,60 @@
     if (!lq) { lq = true; requestAnimationFrame(() => { lq = false; moveLight(lx, ly); }); }
   });
 
+
+  // ====== Gyro tilt: the frame leans with the phone (mouse pointer on desktop) ======
+  const tilt = (() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return { ask() {} };
+    const frame = document.querySelector(".frame"), cardEl = document.querySelector(".card");
+    const MAX = 11;                         // max lean in degrees
+    let tx = 0, ty = 0, cx = 0, cy = 0;     // target / current, each -1..1
+    let base = null, running = false, gyroOn = false;
+    const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
+
+    function loop() {
+      cx += (tx - cx) * 0.1; cy += (ty - cy) * 0.1;
+      frame.style.setProperty("--ry", (cx * MAX).toFixed(2) + "deg");
+      frame.style.setProperty("--rx", (cy * MAX).toFixed(2) + "deg");
+      // light on the card slides with the lean
+      cardEl.style.setProperty("--mx", (cardEl.offsetWidth * (0.5 + cx * 0.5)) + "px");
+      cardEl.style.setProperty("--my", (cardEl.offsetHeight * (0.5 + cy * 0.5)) + "px");
+      if (Math.abs(tx - cx) > 0.002 || Math.abs(ty - cy) > 0.002) requestAnimationFrame(loop);
+      else running = false;
+    }
+    const kick = () => { if (!running) { running = true; requestAnimationFrame(loop); } };
+
+    function onOrient(e) {
+      if (e.beta == null || e.gamma == null) return;
+      gyroOn = true;
+      const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      let lr = e.gamma, fb = e.beta;                       // left-right, front-back
+      if (ang === 90)       { lr = e.beta;  fb = -e.gamma; }
+      else if (ang === -90 || ang === 270) { lr = -e.beta; fb = e.gamma; }
+      else if (ang === 180) { lr = -e.gamma; fb = -e.beta; }
+      if (!base) base = { lr, fb };                        // however you hold it first = "flat"
+      base.lr += (lr - base.lr) * 0.004; base.fb += (fb - base.fb) * 0.004;   // slowly re-centre
+      tx = clamp((lr - base.lr) / 30); ty = clamp((fb - base.fb) / 30);
+      kick();
+    }
+    function listen() { addEventListener("deviceorientation", onOrient, true); }
+
+    // mouse: card leans toward the pointer
+    addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse" || gyroOn) return;
+      tx = -clamp((e.clientX / innerWidth - 0.5) * 2); ty = clamp((e.clientY / innerHeight - 0.5) * 2);
+      kick();
+    }, { passive: true });
+    document.addEventListener("pointerleave", () => { if (!gyroOn) { tx = ty = 0; kick(); } });
+
+    // Android / most browsers: just listen. iOS 13+: needs a permission prompt triggered by a tap.
+    const DOE = window.DeviceOrientationEvent;
+    if (DOE && typeof DOE.requestPermission === "function") {
+      return { ask() { DOE.requestPermission().then(r => { if (r === "granted") listen(); }).catch(() => {}); } };
+    }
+    if (DOE) listen();
+    return { ask() {} };
+  })();
+
   const start = Date.now();
   const dtf = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -1216,7 +1273,7 @@
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
   }
-  enter.addEventListener("click", () => go());
+  enter.addEventListener("click", () => { tilt.ask(); go(); });
   document.addEventListener("keydown", e => {
     if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) go();
   });
