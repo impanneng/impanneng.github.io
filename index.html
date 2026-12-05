@@ -793,6 +793,38 @@
     .rv, .rvs, .bg-orbs, .bg-grid, .orbit, .marq div, .act .thumb::after { animation: none; } .bootline { display: none; }
     body .bootlog span, body.in .bootlog span { width: 26ch; animation: none; } .tile, .link::before, .link svg { transition: none; }
   }
+
+  /* ====== SWARM REBUILD ====== */
+  #swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 140; pointer-events: none; display: none; }   /* above #enter (100), below #trail (150) */
+  #swarm.on { display: block; }
+  /* once the swarm runs it owns the entrance: the CSS boot/fly animations are switched off and the pieces are held invisible until the particles land */
+  body.swarm-shown .rv, body.swarm-shown .rvs, body.swarm-shown .fly { animation: none !important; }
+  body.swarming .topbar, body.swarming .tile, body.swarming .credit { opacity: 0 !important; }
+  .topbar, .credit { transition: opacity .3s ease-out; }
+  .tile { transition: transform .45s cubic-bezier(.2,.8,.2,1), border-color .3s, box-shadow .3s, opacity .3s ease-out; }
+  .tile.snap { border-color: #ff5a6e; box-shadow: 0 0 44px rgba(227,23,62,.7), inset 0 0 26px rgba(227,23,62,.25); }   /* lock-in flash */
+  .rb { cursor: pointer; font-family: "Silkscreen", monospace; -webkit-appearance: none; appearance: none; transition: color .25s, border-color .25s; }
+  .rb:hover { color: var(--text); border-color: var(--accent); } .rb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* cursor-drag rebuild */
+  .sw-wait { opacity: 0 !important; transition: none !important; }
+  .sw-drag { transition: none !important; will-change: transform; z-index: 5; }
+  #sw-layer { position: fixed; inset: 0; z-index: 141; pointer-events: none; overflow: hidden; }
+  .sw-cur { position: absolute; left: 0; top: 0; will-change: transform; }
+  .sw-cur svg { display: block; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+  .sw-cur span { position: absolute; left: 14px; top: 18px; padding: 3px 7px; border-radius: 6px; font: 8px/1 "Silkscreen", monospace; letter-spacing: .12em; color: #fff; white-space: nowrap; text-transform: uppercase; }
+  .sw-sel { position: absolute; left: 0; top: 0; border: 1px solid var(--c); background: rgba(255,255,255,.02); transform-origin: 50% 50%; will-change: transform; opacity: 0; }
+  .sw-sel i { position: absolute; width: 7px; height: 7px; background: #fff; border: 1px solid var(--c); }
+  .sw-sel i:nth-child(1) { left: -4px; top: -4px; } .sw-sel i:nth-child(2) { right: -4px; top: -4px; }
+  .sw-sel i:nth-child(3) { left: -4px; bottom: -4px; } .sw-sel i:nth-child(4) { right: -4px; bottom: -4px; }
+  .sw-sel em { position: absolute; left: 50%; bottom: -26px; transform: translateX(-50%); font: normal 8px/1 "Silkscreen", monospace; letter-spacing: .1em; padding: 3px 6px; border-radius: 4px; background: var(--c); color: #fff; white-space: nowrap; }
+  #sw-hud { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 99px;
+    background: rgba(10,10,13,.82); border: 1px solid rgba(255,255,255,.1); font: 9px/1 "Silkscreen", monospace; letter-spacing: .18em; color: var(--muted); white-space: nowrap; transition: opacity .4s;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  #sw-hud b { color: var(--text); font-weight: 400; } #sw-hud u { display: block; width: 70px; height: 3px; background: var(--line); overflow: hidden; text-decoration: none; }
+  #sw-hud u i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; } #sw-hud.off { opacity: 0; }
+  .lite #sw-hud { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sw-band { position: absolute; left: 0; top: 0; border: 1px dashed #ff5a6e; background: rgba(227,23,62,.1); opacity: 0; will-change: transform; }
 </style>
 </head>
 <body>
@@ -801,6 +833,7 @@
 <div class="stars" id="stars"></div>
 <div class="scan"></div>
 <canvas id="trail"></canvas>
+<canvas id="swarm" aria-hidden="true"></canvas>
 <div id="enter" role="button" tabindex="0" aria-label="Click to enter" aria-busy="true">
   <div class="en-grid"></div><div class="en-glow"></div><div class="en-fx"></div>
   <i class="en-c tl"></i><i class="en-c tr"></i><i class="en-c bl"></i><i class="en-c br"></i>
@@ -828,7 +861,7 @@
 
 <div class="topbar">
   <div class="logo fly t" style="--d:.1s">IMPANNENG.XYZ</div>
-  <div class="hud-chips fly t" style="--d:.2s"><span><i class="pulse"></i>SYS ONLINE</span><span>BKK UTC+7</span></div>
+  <div class="hud-chips fly t" style="--d:.2s"><span><i class="pulse"></i>SYS ONLINE</span><span>BKK UTC+7</span><button type="button" class="chip rb" id="rebuild" title="Replay the swarm rebuild">&#8635; REBUILD</button></div>
 </div>
 
 <div class="frame">
@@ -1686,6 +1719,7 @@
     blowAt = performance.now();                         // petals blow away while the screen fades
     enter.classList.add("hide");
     document.body.classList.add("in");
+    SWARM.run();                                        // swarm rebuild, in sync with the #enter fade
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
   }
@@ -1716,6 +1750,213 @@
         layers[1].style.transform = `translate3d(${(px * 18).toFixed(1)}px, 0, 0) perspective(500px) rotateX(62deg)`; }); }
     }, { passive: true });
   })();
+
+  // ====== SWARM REBUILD ======
+  // On enter (and on demand) the topbar, tiles, credit and the logo / FIM letters burst into red particles, then spiral back and lock into place together.
+  // MODE: "cursors" = many mouse cursors drag the pieces into place one by one (default); "particles" = the red particle swarm.
+  // TUNING (cursors): stagger = seconds between pieces, drag = seconds each drag takes, spread = how far pieces start from their place,
+  //   helpers = extra cursors helping on each big piece, roamers = loose cursors wandering / rubber-band selecting, children = also drag the inner parts (labels, boxes, links...).
+  // TUNING (particles): duration = total seconds, burst = share of the time spent flying outwards, spread = scatter radius (px),
+  //         max / maxLite = particle budget (full / lite), minPer = minimum particles per block, letterN = particles per letter.
+  const SWARM = (() => {
+    const CFG = { mode: "cursors", stagger: 0.16, drag: 0.9, helpers: 2, roamers: 10, children: true, duration: 1.7, burst: 0.28, spread: 280, max: 1500, maxLite: 450, minPer: 10, letterN: 6 };
+    const cv = document.getElementById("swarm"), ctx = cv.getContext("2d");
+    const COLORS = ["#e3173e", "#7a0019", "#ff5a6e", "#ffd0d6"];
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0, cs = null, gen = 0, parts = [], rects = [], t0 = 0, tSnap = 0, revealed = false, snapped = false, W = 0, H = 0, lite = false, T = 1.7;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const box = (el, extra) => { const r = el.getBoundingClientRect(); return Object.assign({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }, extra); };
+
+    function add(x, y, text) {
+      const a = rnd(0, 6.283), d = rnd(.25, 1) * CFG.spread * (text ? 1.3 : 1);
+      parts.push({ tx: x, ty: y, sx: x + Math.cos(a) * d, sy: y + Math.sin(a) * d * .8, k: rnd(-.6, .6),
+        s: rnd(1.4, 3.2) * (text ? 1.25 : 1), c: text ? (Math.random() < .5 ? 3 : 2) : (Math.random() * 3 | 0) });
+    }
+    function build(maxN) {
+      rects = [...document.querySelectorAll(".topbar, .tile, .credit")].map(e => box(e)).filter(r => r.w > 2 && r.h > 2);
+      const lets = [...document.querySelectorAll(".logo span, header h1 .fl")].map(e => box(e)).filter(r => r.w > 1 && r.h > 1);
+      const area = rects.reduce((a, r) => a + r.w * r.h, 0) || 1;
+      parts = [];
+      for (const r of rects) {
+        const n = Math.max(CFG.minPer, Math.round(maxN * .85 * r.w * r.h / area));
+        for (let i = 0; i < n; i++) {
+          let x = rnd(0, r.w), y = rnd(0, r.h);
+          if (Math.random() < .5) { const sd = Math.random() * 4 | 0; if (sd === 0) y = 0; else if (sd === 1) y = r.h; else if (sd === 2) x = 0; else x = r.w; }   // half of them trace the outline
+          add(r.x + x, r.y + y, false);
+        }
+      }
+      const ln = lite ? Math.ceil(CFG.letterN / 2) : CFG.letterN;
+      for (const r of lets) for (let i = 0; i < ln; i++) add(r.x + rnd(0, r.w), r.y + rnd(0, r.h), true);
+      parts.sort((a, b) => a.c - b.c);
+    }
+    function reveal() { revealed = true; document.body.classList.remove("swarming"); }
+    function snap() {
+      snapped = true; tSnap = performance.now();
+      const tiles = rects.filter(r => r.el.classList.contains("tile")).map(r => r.el);
+      tiles.forEach(e => e.classList.add("snap"));
+      setTimeout(() => tiles.forEach(e => e.classList.remove("snap")), 380);
+    }
+    function stop() {
+      cleanupCursors(); gen++; cancelAnimationFrame(raf); raf = 0; parts = []; rects = [];
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); cv.classList.remove("on");
+      document.body.classList.remove("swarming");
+    }
+    function frame(now) {
+      const t = (now - t0) / 1000, u = t / T, ox = scrollX, oy = scrollY, b = CFG.burst;
+      if (lite) ctx.clearRect(0, 0, W, H);
+      else { ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "lighter"; }   // fading trails
+      if (u >= .9 && !revealed) reveal();
+      if (u >= 1 && !snapped) snap();
+      if (u < 1) {
+        const shrink = u > .92 ? 1 - (u - .92) / .08 * .5 : 1;
+        let last = -1;
+        for (const p of parts) {
+          let x, y;
+          if (u < b) { const e = 1 - Math.pow(1 - u / b, 3); x = p.tx + (p.sx - p.tx) * e; y = p.ty + (p.sy - p.ty) * e; }          // phase 1: shatter outwards
+          else {                                                                                                                    // phase 2: curved pull back (ease-out-back = soft spring)
+            const k = (u - b) / (1 - b) - 1, e = 1 + 2.2 * k * k * k + 1.2 * k * k, q = 1 - e;
+            const cx = (p.sx + p.tx) / 2 - (p.sy - p.ty) * p.k, cy = (p.sy + p.ty) / 2 + (p.sx - p.tx) * p.k;
+            x = q * q * p.sx + 2 * q * e * cx + e * e * p.tx; y = q * q * p.sy + 2 * q * e * cy + e * e * p.ty;
+          }
+          if (p.c !== last) { ctx.fillStyle = COLORS[p.c]; last = p.c; }
+          const z = p.s * shrink; ctx.fillRect(x - ox - z / 2, y - oy - z / 2, z, z);
+        }
+      }
+      if (snapped) {                                                  // snap flash: outlines + a faint wash for ~0.4s
+        const a = 1 - (now - tSnap) / 400;
+        if (a > 0) {
+          ctx.globalCompositeOperation = "source-over"; ctx.lineWidth = 2;
+          for (const r of rects) { ctx.strokeStyle = `rgba(255,90,110,${a.toFixed(2)})`; ctx.strokeRect(r.x - ox, r.y - oy, r.w, r.h);
+            if (!lite) { ctx.fillStyle = `rgba(227,23,62,${(a * .1).toFixed(3)})`; ctx.fillRect(r.x - ox, r.y - oy, r.w, r.h); } }
+        } else { stop(); return; }
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    // ---- cursor mode: each piece gets its own cursor that grabs it (selection box + size tag), drags it along a curve and drops it with a snap ----
+    const NAMES = ["fim", "cursor", "pixel", "ember", "rose", "glitch", "neon", "byte", "bloom", "agent", "dev", "ghost", "layer", "nova"];
+    const CCOL = ["#e3173e", "#ff5a6e", "#ff8a9c", "#ff3b5c", "#ffd0d6", "#c2183a"];   // cursor palette (theme reds / pinks)
+    const CHILD = ".label, .box, .link, .hero-mid, .bootlog, .hud-chips, .logo";                          // inner parts that get dragged on their own
+    const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    const clamp = (v, lo, hi) => Math.max(Math.min(lo, 0), Math.min(Math.max(hi, 0), v));
+    let ci = 0;
+    function mkCur(col) {
+      const c = document.createElement("div"); c.className = "sw-cur";
+      c.innerHTML = `<svg viewBox="0 0 16 22" width="16" height="22"><path d="M1 1v17l4.5-4.2 3 7 3-1.3-3-6.8H15z" fill="${col}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><span style="background:${col}"></span>`;
+      c.lastChild.textContent = NAMES[(Math.random() * NAMES.length) | 0]; return c;
+    }
+    function cleanupCursors() {
+      if (!cs) return; const c = cs; cs = null; cancelAnimationFrame(c.raf);
+      c.items.forEach(it => { it.el.classList.remove("sw-wait", "sw-drag", "snap"); it.el.style.transform = ""; it.el.style.opacity = ""; });
+      c.layer.remove();
+    }
+    function runCursors(my) {
+      const doc = document.documentElement;
+      lite = doc.classList.contains("lite");
+      const DUR = CFG.drag * (lite ? .75 : 1), A = .3, P = .1, R = .35, ST = CFG.stagger * (lite ? .65 : 1);
+      const docW = doc.clientWidth, docH = Math.max(doc.scrollHeight, innerHeight);     // pieces start inside the page, so nothing scrolls or overflows
+      const layer = document.createElement("div"); layer.id = "sw-layer"; layer.setAttribute("aria-hidden", "true"); document.body.appendChild(layer);
+      const items = [], roam = []; let agents = 0;
+      const mk = (el, par, start, spread) => {
+        const r = box(el); if (r.w < 2 || r.h < 2) return null;
+        const lim = par ? [par.x - r.x, par.x + par.w - r.x - r.w, par.y - r.y, par.y + par.h - r.y - r.h] : [-r.x, docW - r.x - r.w, -r.y, docH - r.y - r.h];
+        const a = rnd(0, 6.283), d = rnd(.5, 1) * spread, ox = clamp(Math.cos(a) * d, lim[0], lim[1]), oy = clamp(Math.sin(a) * d * .8, lim[2], lim[3]);
+        const col = CCOL[ci++ % CCOL.length], curs = [], nH = par ? 0 : (lite ? 1 : CFG.helpers);
+        for (let j = 0; j <= nH; j++) {                                                    // j = 0 is the lead cursor, the rest are helpers
+          const gx = rnd(.15, .85) * r.w, gy = rnd(.15, .85) * r.h;
+          curs.push({ cur: mkCur(j ? CCOL[ci++ % CCOL.length] : col), gx, gy, d: j ? rnd(.05, .3) : 0, lead: !j, cx0: r.x + gx + ox + rnd(-300, 300), cy0: r.y + gy + oy + rnd(-240, 240) });
+          agents++;
+        }
+        const sel = document.createElement("div"); sel.className = "sw-sel"; sel.style.cssText = `--c:${col};width:${r.w}px;height:${r.h}px;border-radius:${getComputedStyle(el).borderRadius}`;   // selection box copies the piece's own rounded corners
+        sel.innerHTML = "<i></i><i></i><i></i><i></i><em></em>"; sel.lastChild.textContent = Math.round(r.w) + " \u00d7 " + Math.round(r.h);
+        el.classList.add("sw-wait");
+        const it = Object.assign(r, { par, ox, oy, rot: (lite || par) ? 0 : rnd(-4, 4), k: rnd(-.5, .5), start, curs, sel, px: 0, py: 0, begun: false, dropped: false, over: false });
+        items.push(it); return it;
+      };
+      [...document.querySelectorAll(".topbar, .tile, .credit")].forEach((el, i) => {
+        const it = mk(el, null, .12 + i * ST + rnd(0, .1), CFG.spread * 1.1);
+        if (it && CFG.children && !lite) el.querySelectorAll(CHILD).forEach(c => mk(c, it, it.start + .05 + rnd(0, .55), CFG.spread * .35));
+      });
+      const total = items.reduce((m, it) => Math.max(m, it.start), 0) + A + P + DUR + R;
+      const nR = lite ? 4 : CFG.roamers;
+      for (let i = 0; i < nR; i++) {                                                       // loose cursors wandering the screen (some rubber-band select)
+        const x0 = rnd(0, innerWidth), y0 = rnd(0, innerHeight), x2 = rnd(0, innerWidth), y2 = rnd(0, innerHeight), life = rnd(1.3, 2.4), band = !lite && i % 3 === 0;
+        const b = band ? Object.assign(document.createElement("div"), { className: "sw-band" }) : null;
+        roam.push({ cur: mkCur(CCOL[ci++ % CCOL.length]), band: b, x0, y0, x2, y2, cx: (x0 + x2) / 2 + rnd(-200, 200), cy: (y0 + y2) / 2 + rnd(-160, 160), life, start: rnd(.1, Math.max(.2, total - life - .2)), begun: false, over: false });
+        agents++;
+      }
+      const hud = document.createElement("div"); hud.id = "sw-hud"; hud.innerHTML = `<b>${agents} agents</b><span>0/${items.length} layers</span><u><i></i></u>`; layer.appendChild(hud);
+      const state = cs = { items, layer, raf: 0 }, t0c = performance.now(); let drops = 0;
+      const finish = () => { hud.classList.add("off"); setTimeout(() => { if (cs === state) cleanupCursors(); }, 600); };
+      const loop = now => {
+        const t = (now - t0c) / 1000, sx = scrollX, sy = scrollY; let alive = 0;
+        for (const it of items) {
+          if (it.over) continue; alive++;
+          const k = t - it.start; if (k < 0) continue;
+          if (!it.begun) { it.begun = true; it.el.classList.remove("sw-wait"); it.el.classList.add("sw-drag"); layer.append(it.sel, ...it.curs.map(c => c.cur)); }
+          const dk = k - A - P, e = dk <= 0 ? 0 : dk >= DUR ? 1 : ease(dk / DUR), q = 1 - e, rel = dk - DUR;
+          const bx = it.ox * .5 - it.oy * it.k, by = it.oy * .5 + it.ox * it.k;            // curved path control point
+          const px = q * q * it.ox + 2 * q * e * bx, py = q * q * it.oy + 2 * q * e * by, rot = it.rot * q;
+          it.px = px; it.py = py;
+          if (rel >= 0 && !it.dropped) {                                                   // drop: lock in + flash
+            it.dropped = true; drops++; it.px = it.py = 0;
+            it.el.style.transform = ""; it.el.style.opacity = ""; it.el.classList.remove("sw-drag");
+            if (it.el.classList.contains("tile")) { it.el.classList.add("snap"); setTimeout(() => it.el.classList.remove("snap"), 380); }
+            hud.querySelector("span").textContent = drops + "/" + items.length + " layers"; hud.querySelector("i").style.width = (drops / items.length * 100) + "%";
+          }
+          const qx = it.dropped ? 0 : px, qy = it.dropped ? 0 : py, pox = it.par ? it.par.px : 0, poy = it.par ? it.par.py : 0;   // children ride on their parent's movement
+          if (!it.dropped) { it.el.style.opacity = Math.min(1, k / .2).toFixed(2); it.el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg)`; }
+          const r = rel > 0 ? Math.min(1, rel / R) : 0;
+          it.sel.style.opacity = k >= A + P ? (rel > 0 ? Math.max(0, 1 - rel / .25) : 1) : 0;
+          it.sel.style.transform = `translate3d(${(it.x + qx + pox - sx).toFixed(1)}px,${(it.y + qy + poy - sy).toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg)`;
+          for (const c of it.curs) {
+            const kk = k - c.d; if (kk < 0) { c.cur.style.opacity = 0; continue; }
+            const tx = it.x + c.gx + qx + pox + (c.lead ? 0 : Math.sin(t * 7 + c.gx) * 3), ty = it.y + c.gy + qy + poy + (c.lead ? 0 : Math.cos(t * 6 + c.gy) * 3);
+            let cx = tx + 36 * r, cy = ty + 28 * r, sc = 1;
+            if (kk < A) { const u = 1 - Math.pow(1 - kk / A, 3); cx = c.cx0 + (tx - c.cx0) * u; cy = c.cy0 + (ty - c.cy0) * u; }
+            else if (kk < A + P) sc = .85;
+            c.cur.style.opacity = rel > 0 ? 1 - r : Math.min(1, kk / .15);
+            c.cur.style.transform = `translate3d(${(cx - sx).toFixed(1)}px,${(cy - sy).toFixed(1)}px,0) scale(${sc})`;
+          }
+          if (rel > R) { it.over = true; it.curs.forEach(c => c.cur.remove()); it.sel.remove(); }
+        }
+        for (const o of roam) {
+          if (o.over) continue; alive++;
+          const k = t - o.start; if (k < 0) continue;
+          if (!o.begun) { o.begun = true; layer.append(...(o.band ? [o.band] : []), o.cur); }
+          const u = Math.min(1, k / o.life), e = ease(u), q = 1 - e;
+          const x = q * q * o.x0 + 2 * q * e * o.cx + e * e * o.x2, y = q * q * o.y0 + 2 * q * e * o.cy + e * e * o.y2;
+          const op = Math.max(0, Math.min(1, k / .15, (o.life - k) / .25)), sc = 1 - .18 * Math.max(0, 1 - Math.abs(u - .55) * 9);   // little click pulse mid-way
+          o.cur.style.opacity = op; o.cur.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${sc.toFixed(2)})`;
+          if (o.band) { const b = o.band.style; b.opacity = (op * .9).toFixed(2); b.width = Math.abs(x - o.x0) + "px"; b.height = Math.abs(y - o.y0) + "px"; b.transform = `translate3d(${Math.min(x, o.x0).toFixed(1)}px,${Math.min(y, o.y0).toFixed(1)}px,0)`; }
+          if (k >= o.life) { o.over = true; o.cur.remove(); if (o.band) o.band.remove(); }
+        }
+        if (alive) state.raf = requestAnimationFrame(loop); else finish();
+      };
+      state.raf = requestAnimationFrame(loop);
+      setTimeout(() => { if (cs === state) cleanupCursors(); }, (total + 2.5) * 1000);   // failsafe
+    }
+    function run() {
+      stop();
+      const body = document.body, my = gen;
+      body.classList.add("swarm-shown");                 // kill CSS entrance animations
+      const cursors = CFG.mode === "cursors" && !reduce.matches;
+      if (!cursors) body.classList.add("swarming");      // particle mode / reduced motion: hide pieces until revealed
+      void body.offsetWidth;                             // flush so rects are measured in their final layout
+      if (cursors) return runCursors(my);
+      if (reduce.matches) { setTimeout(() => { if (gen === my) body.classList.remove("swarming"); }, 80); return; }   // reduced motion: plain fade-in
+      lite = document.documentElement.classList.contains("lite");
+      T = CFG.duration * (lite ? .8 : 1);
+      const dpr = Math.min(window.devicePixelRatio || 1, lite ? 1 : 2);
+      W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      build(lite ? CFG.maxLite : CFG.max);
+      revealed = snapped = false; cv.classList.add("on"); t0 = performance.now(); raf = requestAnimationFrame(frame);
+      setTimeout(() => { if (gen === my) body.classList.remove("swarming"); }, (T + 1.2) * 1000);   // failsafe: never leave the page hidden
+    }
+    addEventListener("resize", () => { if (raf) stop(); }, { passive: true });
+    return { run };
+  })();
+  document.getElementById("rebuild").addEventListener("click", () => { if (entered) SWARM.run(); });
+  document.querySelector(".logo").addEventListener("dblclick", e => { e.preventDefault(); if (entered) SWARM.run(); });
 
   enter.focus();
 </script>
