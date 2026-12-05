@@ -455,36 +455,22 @@
   .en-c.bl { bottom: 20px; left: 20px; border-right: 0; border-top: 0; }
   .en-c.br { bottom: 20px; right: 20px; border-left: 0; border-top: 0; }
   .en-box { position: relative; text-align: center; padding: 0 20px; max-width: 100%; }
-  .en-title { position: relative; display: inline-block; font-family: "Silkscreen", monospace; font-weight: 700;
-    font-size: clamp(26px, 8vw, 72px); letter-spacing: .08em; color: var(--text); min-height: 1.2em;
-    text-shadow: 0 0 28px rgba(227,23,62,.45); }
-  .en-title::before, .en-title::after { content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%;
-    clip-path: inset(0 0 100% 0); text-shadow: none; }
-  .en-title::before { color: var(--accent); animation: glA 3.2s steps(1) infinite; }
-  .en-title::after { color: #ff8a9a; animation: glB 3.2s steps(1) infinite; }
-  @keyframes glA { 0%, 88%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
-    89% { clip-path: inset(10% 0 58% 0); transform: translate(-4px, 0); }
-    93% { clip-path: inset(62% 0 8% 0); transform: translate(3px, 0); }
-    96% { clip-path: inset(34% 0 40% 0); transform: translate(-2px, 0); } }
-  @keyframes glB { 0%, 90%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
-    91% { clip-path: inset(48% 0 24% 0); transform: translate(4px, 0); }
-    95% { clip-path: inset(5% 0 78% 0); transform: translate(-3px, 0); } }
-  .en-log { width: min(340px, 86vw); min-height: 6.4em; margin: 22px auto 0; text-align: left;
-    font-size: 12px; line-height: 1.6; letter-spacing: .08em; color: var(--muted); }
-  .en-log .ok { color: var(--online); font-weight: 400; }
-  .en-cta { margin-top: 24px; font-family: "Silkscreen", monospace; font-size: clamp(13px, 2.6vw, 17px);
-    letter-spacing: .3em; color: var(--text); opacity: 0; transition: opacity .5s; }
+  .en-cta { margin-top: clamp(8px, 2vh, 22px); font-family: "Silkscreen", monospace;
+    font-size: clamp(14px, calc(1vw + 1.2vh), 22px); white-space: nowrap;
+    letter-spacing: .3em; color: var(--text); opacity: .22; transition: opacity .5s; }
   .en-cta b { color: var(--accent); font-weight: 400; }
   #enter.ready .en-cta { opacity: 1; animation: ctaPulse 1.8s ease-in-out infinite; }
   @keyframes ctaPulse { 50% { opacity: .4; } }
-  .en-foot { position: absolute; left: 52px; right: 52px; bottom: 24px; display: flex; justify-content: space-between;
-    font-size: 10px; letter-spacing: .3em; color: var(--dim); text-transform: uppercase; }
-
+  /* ====== 3D ASCII rose (canvas, sized by JS to fit the screen) ====== */
+  .en-rose { display: block; margin: 0 auto clamp(6px, 1.5vh, 14px); max-width: 100%; pointer-events: none; user-select: none;
+    filter: drop-shadow(0 0 8px rgba(227,23,62,.4)); transition: filter .6s; }
+  .en-rose.done { filter: drop-shadow(0 0 14px rgba(255,90,110,.5)); }
+  .lite .en-rose { filter: none; }
+  #enter:not(.ready) { cursor: progress; }
   /* on click: the screen slowly blurs and fades away */
   #enter.hide { cursor: default; pointer-events: none;
     animation: enterOut .9s ease-in-out forwards; }
   @keyframes enterOut { from { opacity: 1; filter: blur(0); } to { opacity: 0; filter: blur(22px); } }
-  .lite .en-title::before, .lite .en-title::after { display: none; }
   .lite #enter.hide { animation: none; opacity: 0; transition: opacity .4s; }
 
   /* after click: every piece slides in from its own side and locks into place */
@@ -573,6 +559,10 @@
     .frame, .frame::before, .corner, .card::after, .beams { animation: none; }
   }
 
+  /* frosted-glass card */
+  .card { background: color-mix(in srgb, var(--card) 66%, transparent);
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+
   /* ====== Type scale (kept last so it wins over the older per-breakpoint sizes) ======
      display: logo > name   |   body: title lines   |   small: sub lines, handles   |   micro: labels, footer, credit */
   .logo { font-size: clamp(24px, 7vw, 60px); letter-spacing: .06em; margin-bottom: clamp(14px, 2.6vw, 26px); }
@@ -617,15 +607,13 @@
 <div class="stars" id="stars"></div>
 <div class="scan"></div>
 <canvas id="trail"></canvas>
-<div id="enter" role="button" tabindex="0" aria-label="Click to enter">
+<div id="enter" role="button" tabindex="0" aria-label="Click to enter" aria-busy="true">
   <div class="en-grid"></div><div class="en-glow"></div><div class="en-fx"></div>
   <i class="en-c tl"></i><i class="en-c tr"></i><i class="en-c bl"></i><i class="en-c br"></i>
   <div class="en-box">
-    <div class="en-title" id="en-title"></div>
-    <div class="en-log" id="en-log"></div>
+    <canvas class="en-rose" id="en-rose" aria-hidden="true"></canvas>
     <div class="en-cta"><b>[</b> click to enter <b>]</b></div>
   </div>
-  <div class="en-foot"><span id="en-clock"></span><span>press any key</span></div>
 </div>
 
 <div class="logo fly t" style="--d:.1s">IMPANNENG.XYZ</div>
@@ -725,8 +713,6 @@
       <span id="uptime">UP 00:00:00</span>
       <span class="live">LIVE</span>
     </footer>
-  </div>
-</div>
 
 <div class="credit fly b" style="--d:1.2s">Design by <a href="https://www.instagram.com/impanneng" target="_blank" rel="noopener">@impanneng</a></div>
 
@@ -877,7 +863,6 @@
     lx = e.clientX; ly = e.clientY;
     if (!lq) { lq = true; requestAnimationFrame(() => { lq = false; moveLight(lx, ly); }); }
   });
-
 
   // ====== Gyro tilt: the frame leans with the phone (finger drag / mouse pointer as fallback) ======
   const tilt = (() => {
@@ -1279,42 +1264,8 @@
 
 
   // Click-to-enter screen (browsers only allow audio after a click)
-  const enter = $("enter"), enTitle = $("en-title"), enLog = $("en-log");
-  let entered = false;
-
-  // Title scrambles through random glyphs, then settles left to right
-  function scramble(el, text, ms) {
-    const GLYPHS = "!<>-_/[]{}=+*^?#01";
-    const t0 = performance.now();
-    (function step(now) {
-      const p = Math.min((now - t0) / ms, 1);
-      const out = [...text].map((c, i) => c === " " || i < p * text.length ? c : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
-      el.textContent = out; el.dataset.text = out;
-      if (p < 1 && !entered) requestAnimationFrame(step);
-      else { el.textContent = text; el.dataset.text = text; }
-    })(t0);
-  }
-  scramble(enTitle, CONFIG.logo, 900);
-
-  // Boot log types out line by line, then the call to action pulses
-  const BOOT = ["booting profile", "linking discord presence", CONFIG.music.src ? "loading audio" : "no audio track set", "ready"];
-  (function nextLine(i = 0) {
-    if (entered) return;
-    if (i >= BOOT.length) { enter.classList.add("ready"); return; }
-    const row = document.createElement("div");
-    enLog.appendChild(row);
-    const txt = "> " + BOOT[i] + (i < BOOT.length - 1 ? " ..." : "");
-    let c = 0;
-    const timer = setInterval(() => {
-      if (entered) return clearInterval(timer);
-      row.textContent = txt.slice(0, ++c);
-      if (c >= txt.length) {
-        clearInterval(timer);
-        if (i < BOOT.length - 1) row.insertAdjacentHTML("beforeend", ' <b class="ok">ok</b>');
-        setTimeout(() => nextLine(i + 1), 160);
-      }
-    }, 18);
-  })();
+  const enter = $("enter");
+  let entered = false, bloomDone = false;   // bloomDone: the rose is 100% open, the page may be entered
 
   // Glow follows the pointer (one update per frame)
   let ex = 0, ey = 0, eq = false;
@@ -1323,23 +1274,262 @@
     if (!eq) { eq = true; requestAnimationFrame(() => { eq = false; enter.style.setProperty("--x", ex + "px"); enter.style.setProperty("--y", ey + "px"); }); }
   });
 
-  // Local time in the corner
-  const zone = (TIMEZONE.split("/")[1] || TIMEZONE).replace(/_/g, " ").toLowerCase();
-  const paintClock = () => $("en-clock").textContent = zone + " " + new Date().toLocaleTimeString("en-GB", { timeZone: TIMEZONE });
-  paintClock();
-  const clockTimer = setInterval(paintClock, 1000);
+  // ====== 3D ASCII rose (port of bloom3d.py by @edjonesv): petals are lit 3D surfaces turned into letters ======
+  // The page stays locked until the rose is 100% open; clicking then lets the petals blow away while the screen fades.
+  const ROSE = (() => {
+    const ELEV = 55 * Math.PI / 180, TAU2 = Math.PI * 2;
+    const CAMD = [0, -Math.cos(ELEV), Math.sin(ELEV)], CAMUP = [0, Math.sin(ELEV), Math.cos(ELEV)];
+    const nz = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+    const LN = nz([-0.45, -0.75, 0.9]), HALF = nz([LN[0] + CAMD[0], LN[1] + CAMD[1], LN[2] + CAMD[2]]);
+    const WIND = [1.7, 0, 0.75];
+    // [petals, length, width, open angle(deg), t0, t1, curl, azimuth, tint]
+    const LAYERS = [
+      [6, 1.00, 0.34, 80, 2.0, 5.2, 0.70, 0.00, 1.00],
+      [6, 0.80, 0.30, 58, 2.3, 5.5, 0.50, Math.PI / 6, 0.95],
+      [5, 0.62, 0.27, 40, 2.6, 5.8, 0.35, 0.30, 0.90],
+      [4, 0.46, 0.24, 26, 2.9, 6.1, 0.20, 0.90, 0.85]
+    ];
+    const STOPS = [[0.70, 0.02, 0.20], [1.00, 0.12, 0.38], [1.00, 0.42, 0.62], [1.00, 0.80, 0.84]];
+    const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+    function create(U, V, NC) {
+      const rnd = rng(11), uni = (a, b) => a + (b - a) * rnd();
+      const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(TAU2 * rnd());
+      const pet = [];
+      LAYERS.forEach(([n, L, Wd, op, t0, t1, curl, az, tint], li) => {
+        for (let k = 0; k < n; k++) pet.push({ th: az + TAU2 * k / n + uni(-0.08, 0.08), L: L * uni(0.95, 1.05), W: Wd, open: op * Math.PI / 180,
+          t0: t0 + uni(-0.1, 0.1), t1, curl, tint: tint * uni(0.8, 1.1), delay: 0.22 * li + uni(0, 0.35) });
+      });
+      const P = pet.length, NP = P * U * V, N = NP + NC;
+      const POS = new Float32Array(N * 3), NRM = new Float32Array(N * 3), COL = new Float32Array(N * 3);
+      const AO = new Float32Array(N), DEL = new Float32Array(N), JIT = new Float32Array(N * 3), PID = new Int32Array(N);
+      const ucol = [];
+      for (let u = 0; u < U; u++) {
+        const cu = u / (U - 1) * (STOPS.length - 1), i0 = Math.min(Math.floor(cu), STOPS.length - 2), f = cu - i0;
+        ucol.push([0, 1, 2].map(j => STOPS[i0][j] * (1 - f) + STOPS[i0 + 1][j] * f));
+      }
+      for (let p = 0; p < P; p++) for (let u = 0; u < U; u++) for (let v = 0; v < V; v++) {
+        const i = (p * U + u) * V + v, vv = -1 + 2 * v / (V - 1), uu = u / (U - 1);
+        for (let j = 0; j < 3; j++) COL[i * 3 + j] = ucol[u][j] * pet[p].tint;
+        AO[i] = (0.25 + 0.75 * Math.pow(uu, 0.8)) * (1 - 0.35 * Math.pow(Math.abs(vv), 3));
+        DEL[i] = pet[p].delay;
+        JIT[i * 3] = gauss() * 0.6; JIT[i * 3 + 1] = gauss() * 0.6; JIT[i * 3 + 2] = gauss() * 0.9;
+        PID[i] = Math.floor(rnd() * 10000);
+      }
+      const CR = new Float32Array(NC), CA = new Float32Array(NC);
+      for (let k = 0; k < NC; k++) {
+        const i = NP + k, r = Math.sqrt((k + 0.5) / NC);
+        CR[k] = r; CA[k] = k * 2.39996323;
+        COL[i * 3] = 1.0; COL[i * 3 + 1] = 0.85 * (1 - r) + 0.45 * r; COL[i * 3 + 2] = 0.35 * (1 - r) + 0.08 * r;
+        AO[i] = 1; DEL[i] = 1.15;
+        JIT[i * 3] = gauss() * 0.5; JIT[i * 3 + 1] = gauss() * 0.5; JIT[i * 3 + 2] = gauss() * 0.9;
+        PID[i] = Math.floor(rnd() * 10000);
+      }
+      const rho = new Float32Array(U), zz = new Float32Array(U), phi = new Float32Array(U), ww = new Float32Array(U);
+      let staticDone = false;
+
+      function geometry(t) {
+        if (staticDone && t >= 6.2) return;
+        const du = 1 / (U - 1), r6 = 6 * Math.PI / 180;
+        for (let p = 0; p < P; p++) {
+          const q = pet[p], prog = ss(q.t0, q.t1, t), alpha = r6 + (q.open - r6) * prog;
+          let cr = 0, cz = 0;
+          for (let u = 0; u < U; u++) {
+            const uu = u * du, ph = alpha * (0.25 + 0.75 * uu) + q.curl * prog * uu * uu;
+            phi[u] = ph; cr += Math.sin(ph); cz += Math.cos(ph);
+            rho[u] = cr * du * q.L; zz[u] = cz * du * q.L;
+            ww[u] = q.W * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(uu, 1.6))), 0.7);
+          }
+          const ct = Math.cos(q.th), st = Math.sin(q.th);
+          for (let u = 0; u < U; u++) {
+            const cp = Math.cos(phi[u]), sp = Math.sin(phi[u]);
+            for (let v = 0; v < V; v++) {
+              const vv = -1 + 2 * v / (V - 1), offT = vv * ww[u], offN = 0.55 * vv * vv * ww[u];
+              const R = 0.04 + rho[u] - offN * cp, Z = zz[u] + offN * sp, i = ((p * U + u) * V + v) * 3;
+              POS[i] = R * ct - offT * st; POS[i + 1] = R * st + offT * ct; POS[i + 2] = Z;
+            }
+          }
+          // surface normals from finite differences (like np.gradient)
+          for (let u = 0; u < U; u++) {
+            const ul = Math.max(u - 1, 0), uh = Math.min(u + 1, U - 1), us = uh - ul;
+            for (let v = 0; v < V; v++) {
+              const vl = Math.max(v - 1, 0), vh = Math.min(v + 1, V - 1), vs = vh - vl;
+              const a = ((p * U + uh) * V + v) * 3, b = ((p * U + ul) * V + v) * 3, c = ((p * U + u) * V + vh) * 3, d = ((p * U + u) * V + vl) * 3;
+              const gux = (POS[a] - POS[b]) / us, guy = (POS[a + 1] - POS[b + 1]) / us, guz = (POS[a + 2] - POS[b + 2]) / us;
+              const gvx = (POS[c] - POS[d]) / vs, gvy = (POS[c + 1] - POS[d + 1]) / vs, gvz = (POS[c + 2] - POS[d + 2]) / vs;
+              let nx = guy * gvz - guz * gvy, ny = guz * gvx - gux * gvz, nzz = gux * gvy - guy * gvx;
+              const l = Math.hypot(nx, ny, nzz) + 1e-9, i = ((p * U + u) * V + v) * 3;
+              NRM[i] = nx / l; NRM[i + 1] = ny / l; NRM[i + 2] = nzz / l;
+            }
+          }
+        }
+        const k5 = ss(3, 5.5, t), rc = 0.17 * k5;
+        for (let k = 0; k < NC; k++) {
+          const i = (NP + k) * 3, r = CR[k] * rc, ca = Math.cos(CA[k]), sa = Math.sin(CA[k]);
+          POS[i] = r * ca; POS[i + 1] = r * sa; POS[i + 2] = 0.10 + 0.10 * (1 - CR[k] * CR[k]) * k5;
+          const nx = ca * CR[k] * 0.7, ny = sa * CR[k] * 0.7, l = Math.hypot(nx, ny, 1);
+          NRM[i] = nx / l; NRM[i + 1] = ny / l; NRM[i + 2] = 1 / l;
+        }
+        if (t >= 6.2) staticDone = true;
+      }
+
+      // grid: {cols, rows, cw, ch, W, H, L, C, D, F, P}
+      function raster(t, tYaw, tb, g) {
+        const s = ss(0.9, 2.6, t) * (1 + 0.02 * Math.sin(TAU2 * (tYaw - 6) / 2.4) * ss(6, 6.8, tYaw));
+        g.L.fill(0); g.D.fill(-3); g.F.fill(0);
+        if (s <= 0) return false;
+        geometry(t);
+        const yaw = 0.4 + 0.32 * tYaw, cy = Math.cos(yaw), sy = Math.sin(yaw);
+        const SCALE = g.sk * g.W, CY = 0.58 * g.H, cols = g.cols, rows = g.rows;
+        for (let i = 0; i < N; i++) {
+          const j = i * 3, tau = Math.max(0, tb - DEL[i]), brk = Math.max(0, tau - 0.3), pid = PID[i];
+          if (brk > 0 && pid % 9 !== 0) continue;                          // most petal pieces vanish as they scatter
+          const fade = Math.min(1, Math.max(0, 1 - tau / 1.5));
+          if (fade <= 0) continue;
+          let x = POS[j] * s, y = POS[j + 1] * s, z = POS[j + 2] * s;
+          let X = cy * x - sy * y, Y = sy * x + cy * y, Z = z;
+          const t2 = tau * tau * 1.5, jb = Math.pow(brk, 1.5) * 0.9;
+          X += WIND[0] * t2 + JIT[j] * jb; Y += WIND[1] * t2 + JIT[j + 1] * jb;
+          Z += WIND[2] * t2 + JIT[j + 2] * jb + 0.1 * Math.sin(tau * 5 + pid % 7) * brk;
+          const depth = Y * CAMD[1] + Z * CAMD[2];
+          const k = 5 / (5 - depth);
+          const c = Math.floor((g.W / 2 + X * k * SCALE) / g.cw), r = Math.floor((CY - (Y * CAMUP[1] + Z * CAMUP[2]) * k * SCALE) / g.ch);
+          if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+          const cell = r * cols + c;
+          if (depth <= g.D[cell]) continue;
+          let nx = NRM[j], ny = NRM[j + 1], nzv = NRM[j + 2];
+          const rx = cy * nx - sy * ny, ry = sy * nx + cy * ny;
+          nx = rx; ny = ry;
+          let nd = ny * CAMD[1] + nzv * CAMD[2];
+          if (nd < 0) { nx = -nx; ny = -ny; nzv = -nzv; nd = -nd; }
+          const diff = Math.max(0, nx * LN[0] + ny * LN[1] + nzv * LN[2]);
+          const spec = Math.pow(Math.max(0, nx * HALF[0] + ny * HALF[1] + nzv * HALF[2]), 24);
+          const lum = (0.25 + 0.95 * diff + 0.3 * (1 - nd) * (1 - nd)) * (0.35 + 0.65 * AO[i]);
+          const dof = (0.55 + 0.45 * Math.min(1, Math.max(0, (depth + 0.8) / 1.6))) * fade;
+          g.D[cell] = depth; g.F[cell] = brk > 0 ? 1 : 0; g.P[cell] = pid;
+          g.L[cell] = Math.min(1, Math.max(0, (lum + 0.45 * spec) * dof));
+          g.C[cell * 3] = (COL[j] * lum * 1.2 + 0.45 * spec) * dof;
+          g.C[cell * 3 + 1] = (COL[j + 1] * lum * 1.2 + 0.45 * spec) * dof;
+          g.C[cell * 3 + 2] = (COL[j + 2] * lum * 1.2 + 0.45 * spec) * dof;
+        }
+        return true;
+      }
+      return { raster };
+    }
+    return { create };
+  })();
+
+  const roseEl = $("en-rose");
+  const rctx = roseEl.getContext("2d");
+  const roseStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const roseLite = document.documentElement.classList.contains("lite");
+  const BLOOM_T = 6.3;                                   // scene seconds until the rose is fully open
+  const SPEED = roseLite ? 1.5 : 1;
+  const RAMP = ".:;=+*xo%#&@", GLITCH = "01<>{}[]#$%&*+=?!ABXZ", MESSAGE = "let it bloom ", LETTERS = "letitbloom";
+  let blowAt = -1, lastRose = -1;
+  let sim = null, G = null, fs = 10, dpr = 1, SETTLE = null, firstOn = null;
+  const colCache = new Map();
+  const cssRgb = (r, g, b) => { const k = (r << 16) | (g << 8) | b; let s = colCache.get(k); if (!s) { s = "rgb(" + r + "," + g + "," + b + ")"; colCache.set(k, s); } return s; };
+
+  function layoutRose() {
+    const vw = innerWidth, vh = innerHeight, short = vh <= 520, narrow = vw < 600, asp = narrow ? 1.3 : 1.5;
+    const availH = Math.max(120, vh - (short ? 80 : 120));
+    const dispW = Math.max(200, Math.min(vw * 0.98, 820, availH * asp)), dispH = dispW / asp;
+    fs = Math.min(7, Math.max(4.5, dispW / 96));          // fine grid, like the original 960px canvas
+    const cw = fs * 0.6, ch = fs * 1.1, cols = Math.floor(dispW / cw), rows = Math.floor(dispH / ch);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = cols * cw, H = rows * ch, n = cols * rows;
+    roseEl.style.width = W + "px"; roseEl.style.height = H + "px";
+    roseEl.width = Math.round(W * dpr); roseEl.height = Math.round(H * dpr);
+    G = { sk: narrow ? 0.47 : 0.40, cols, rows, cw, ch, W, H, L: new Float32Array(n), C: new Float32Array(n * 3), D: new Float32Array(n), F: new Uint8Array(n), P: new Int32Array(n) };
+    SETTLE = new Float32Array(n).map(() => 0.12 + Math.random() * 0.5);
+    firstOn = new Float32Array(n).fill(Infinity);
+    if (!sim) { const small = roseLite || vw < 600; sim = ROSE.create(small ? 46 : 80, small ? 32 : 56, small ? 1400 : 2600); }
+  }
+  layoutRose();
+
+  let lastT = 0;
+  function paintRose(t, tYaw, tb) {
+    const { cols, rows, cw, ch, L, C, D, F, P } = G;
+    rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    rctx.clearRect(0, 0, G.W, G.H);
+    rctx.font = '700 ' + fs + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    rctx.textBaseline = "top";
+    if (t < lastT) firstOn.fill(Infinity);
+    lastT = t;
+    if (sim.raster(t, tYaw, tb, G)) {
+      const n = cols * rows;
+      for (let i = 0; i < n; i++) {
+        if (!(L[i] > 0.03)) { firstOn[i] = Infinity; continue; }
+        if (firstOn[i] === Infinity) firstOn[i] = t;
+        // silhouette edges get line characters that follow the outline
+        const x = i % cols, y = (i / cols) | 0;
+        const f = D[i], nr = x + 1 < cols && L[i + 1] > 0.03 ? D[i + 1] : -3, nl = x > 0 && L[i - 1] > 0.03 ? D[i - 1] : -3;
+        const nd = y + 1 < rows && L[i + cols] > 0.03 ? D[i + cols] : -3, nu = y > 0 && L[i - cols] > 0.03 ? D[i - cols] : -3;
+        const jump = Math.max(Math.abs(f - nr), Math.abs(f - nl), Math.abs(f - nd), Math.abs(f - nu));
+        const edge = !F[i] && jump > 0.35 && (jump > 2.0 || f >= Math.max(nr, nl, nd, nu));
+        let chr;
+        if (F[i]) chr = LETTERS[P[i] % LETTERS.length];
+        else if (edge) {
+          const a = ((Math.atan2(-((nr - nl) / cw), -((nd - nu) / ch)) * 180 / Math.PI) % 180 + 180) % 180;
+          chr = (a < 22.5 || a >= 157.5) ? "-" : a < 67.5 ? "/" : a < 112.5 ? "|" : "\\";
+        } else chr = L[i] > 0.86 ? MESSAGE[i % MESSAGE.length] : RAMP[Math.min(RAMP.length - 1, (L[i] * (RAMP.length - 1)) | 0)];
+        let r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
+        if (edge) { r = r * 1.25 + 0.06; g = g * 1.25 + 0.06; b = b * 1.25 + 0.06; }
+        if (t < 5.5 && t - firstOn[i] < SETTLE[i]) { chr = GLITCH[(Math.random() * GLITCH.length) | 0]; r = r * 0.5 + 0.45; g = g * 0.5 + 0.45; b = b * 0.5 + 0.45; }
+        r = ((Math.min(1, Math.max(0, r)) * 255) / 10 | 0) * 10; g = ((Math.min(1, Math.max(0, g)) * 255) / 10 | 0) * 10; b = ((Math.min(1, Math.max(0, b)) * 255) / 10 | 0) * 10;
+        if (!(r | g | b)) continue;
+        rctx.fillStyle = cssRgb(r, g, b);
+        rctx.fillText(chr, x * cw, y * ch);
+      }
+    }
+  }
+  function finishBloom() {
+    if (bloomDone) return;
+    bloomDone = true;                                   // unlocks click / keyboard
+    roseEl.classList.add("done");
+    enter.setAttribute("aria-busy", "false");
+    enter.classList.add("ready");
+  }
+  let rzTimer = 0;
+  addEventListener("resize", () => { clearTimeout(rzTimer); rzTimer = setTimeout(() => { if (!enter.isConnected) return; layoutRose(); if (roseStill) paintRose(roseStillT, roseStillT, -1); }, 120); });
+  let roseStillT = 0;
+  if (roseStill) {
+    // reduced motion: no continuous movement, just five still stages one after another
+    [0.6, 2.2, 3.6, 5.0, BLOOM_T].forEach((st, i) => setTimeout(() => {
+      if (entered || !enter.isConnected) return;
+      roseStillT = st; paintRose(st, st, -1);
+      if (st === BLOOM_T) finishBloom();
+    }, 300 + i * 650));
+    paintRose(0, 0, -1);
+  } else {
+    const t0 = performance.now() + 350;                 // short beat before it starts
+    (function tick(now) {
+      if (!enter.isConnected) return;
+      if (now - lastRose >= (roseLite ? 66 : innerWidth < 600 ? 42 : 33)) {
+        lastRose = now;
+        const ts = Math.max(0, (now - t0) / 1000 * SPEED);
+        const tb = blowAt < 0 ? 0 : (now - blowAt) / 1000;
+        paintRose(Math.min(ts, BLOOM_T), ts, tb);
+        if (ts >= BLOOM_T) finishBloom();
+      }
+      requestAnimationFrame(tick);
+    })(performance.now());
+  }
 
   function go() {
-    if (entered) return;
+    if (entered || !bloomDone) return;
     entered = true;
-    clearInterval(clockTimer);
+    blowAt = performance.now();                         // petals blow away while the screen fades
     enter.classList.add("hide");
     document.body.classList.add("in");
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
   }
-  enter.addEventListener("click", () => { tilt.ask(); go(); });
+  enter.addEventListener("click", () => { if (!bloomDone) return; tilt.ask(); go(); });
   document.addEventListener("keydown", e => {
+    if (!bloomDone) { if (e.key === "Tab" && !entered) { e.preventDefault(); enter.focus(); } return; }   // locked until the rose is fully open
     if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) go();
   });
   enter.focus();
