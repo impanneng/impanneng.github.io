@@ -441,6 +441,15 @@
   .player:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .player.paused .bars i { animation: none; height: 20%; }
   .player.sp .bars { display: none; }
+  /* fixed-size boxes: long titles are cut with "..." instead of stretching the layout */
+  .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .grid-2 > div { min-width: 0; }
+  .grid-2 .box { height: 104px; }
+  .info { min-width: 0; overflow: hidden; }
+  .info .t1, .info .t2, .info .t3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 600px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+  #embed { margin-top: 8px; border-radius: 12px; overflow: hidden; }
+  #embed iframe { display: block; width: 100%; height: 80px; border: 0; }
   .pbar { margin-top: 8px; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
   .pbar i { display: block; height: 100%; width: 0; background: var(--accent); }
   #vol { width: 70px; height: 10px; accent-color: var(--accent); letter-spacing: 0; }
@@ -481,6 +490,7 @@
               <div class="pbar"><i id="m-prog"></i></div>
             </div>
           </div>
+          <div id="embed" hidden></div>
         </div>
 
         <div>
@@ -721,19 +731,20 @@
 
   const statusText = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline" };
   const statusColor = { online: "var(--online)", idle: "var(--idle)", dnd: "var(--dnd)", offline: "var(--muted)" };
-  async function loadDiscord() {
-    if (!DISCORD_ID) return;
+  function applyPresence(d) {
     try {
-      const r = await fetch(`https://api.lanyard.rest/v1/users/${DISCORD_ID}`);
-      const { data: d } = await r.json();
       const u = d.discord_user;
       document.getElementById("dc-name").textContent = u.global_name || u.username;
       document.getElementById("dc-user").textContent = "@" + u.username;
       document.getElementById("dc-link").textContent = "@" + u.username + " →";
       document.getElementById("dc-link").href = "https://discord.com/users/" + u.id;
       if (u.avatar) {
-        document.getElementById("dc-avatar").innerHTML =
-          `<img src="https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128" alt=""><span class="status-dot" id="dc-dot"></span>`;
+        const src = `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`;
+        const img = document.querySelector("#dc-avatar img");
+        if (!img || img.src !== src) {
+          document.getElementById("dc-avatar").innerHTML =
+            `<img src="${src}" alt=""><span class="status-dot" id="dc-dot"></span>`;
+        }
       }
       const st = d.discord_status;
       const device = d.active_on_discord_mobile ? " · mobile" : d.active_on_discord_desktop ? " · desktop" : "";
@@ -752,7 +763,35 @@
       }
     } catch (e) { console.warn("Lanyard error", e); }
   }
-  loadDiscord(); setInterval(loadDiscord, 10000);
+
+  // First paint via REST, then live updates over WebSocket (changes arrive in about a second).
+  // If the socket is down, REST polling keeps the page updated.
+  async function loadDiscord() {
+    if (!DISCORD_ID) return;
+    try {
+      const r = await fetch(`https://api.lanyard.rest/v1/users/${DISCORD_ID}`);
+      applyPresence((await r.json()).data);
+    } catch (e) { console.warn("Lanyard error", e); }
+  }
+  let wsOpen = false;
+  function connectLanyard() {
+    if (!DISCORD_ID) return;
+    let hb;
+    const ws = new WebSocket("wss://api.lanyard.rest/socket");
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.op === 1) {            // hello: subscribe, then keep the connection alive
+        ws.send(JSON.stringify({ op: 2, d: { subscribe_to_id: DISCORD_ID } }));
+        hb = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ op: 3 })), m.d.heartbeat_interval);
+        wsOpen = true;
+      } else if (m.op === 0 && m.d) applyPresence(m.d);   // INIT_STATE / PRESENCE_UPDATE
+    };
+    ws.onclose = () => { wsOpen = false; clearInterval(hb); setTimeout(connectLanyard, 3000); };
+    ws.onerror = () => ws.close();
+  }
+  loadDiscord();
+  connectLanyard();
+  setInterval(() => { if (!wsOpen) loadDiscord(); }, 10000);
 
   // Music player
   const $ = id => document.getElementById(id);
@@ -775,19 +814,32 @@
     $("m-time").textContent = mmss(el) + " / " + mmss(dur);
     $("m-prog").style.width = (el / dur * 100) + "%";
   }
+  // Official Spotify embed: plays a preview for any visitor, full songs if they are logged in to Spotify
+  let embedOpen = false;
+  function renderEmbed() {
+    const box = $("embed");
+    if (!(embedOpen && sp)) { box.hidden = true; box.innerHTML = ""; return; }
+    const url = "https://open.spotify.com/embed/track/" + sp.track_id + "?utm_source=generator&theme=0";
+    const cur = box.querySelector("iframe");
+    if (!cur || cur.src !== url) {
+      box.innerHTML = '<iframe src="' + url + '" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Spotify player"></iframe>';
+    }
+    box.hidden = false;
+  }
   function setSpotify(t) {
     sp = t;
+    if (!t) embedOpen = false;
     player.classList.toggle("sp", !!t);
     $("m-link").hidden = !t;
     $("vol").hidden = !!t;
     $("m-art").hidden = !t;
     if (t) {
-      $("m-title").textContent = t.song;
-      $("m-artist").textContent = t.artist.replace(/; /g, ", ");
+      $("m-title").textContent = $("m-title").title = t.song;
+      $("m-artist").textContent = $("m-artist").title = t.artist.replace(/; /g, ", ");
       if ($("m-art").src !== t.album_art_url) $("m-art").src = t.album_art_url;
       $("m-link").href = "https://open.spotify.com/track/" + t.track_id;
       player.classList.remove("paused");
-      player.setAttribute("aria-label", "Open this song on Spotify");
+      player.setAttribute("aria-label", "Play this song with Spotify");
       updateSp();
     } else {
       $("m-title").textContent = CONFIG.music.title;
@@ -797,11 +849,12 @@
       player.classList.toggle("paused", audio.paused);
       player.setAttribute("aria-label", "Play or pause music");
     }
+    renderEmbed();
   }
   setInterval(updateSp, 1000);
 
   const toggle = () => {
-    if (sp) { window.open($("m-link").href, "_blank", "noopener"); return; }
+    if (sp) { embedOpen = !embedOpen; if (embedOpen) audio.pause(); renderEmbed(); return; }
     if (!CONFIG.music.src) return;
     audio.paused ? audio.play().catch(() => {}) : audio.pause();
   };
