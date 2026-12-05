@@ -303,16 +303,26 @@
   @keyframes glowPulse { 50% { opacity: 1; } }
 
   /* มุม HUD 4 มุม */
+  /* วาดเป็นเส้น 2 เส้น (แนวนอน + แนวตั้ง) เงาเรืองจะเกาะตามเส้น ไม่เป็นกล่องสี่เหลี่ยม */
   .corner {
     position: absolute; width: 22px; height: 22px; z-index: 3; pointer-events: none;
-    border: 2px solid var(--accent);
-    box-shadow: 0 0 6px rgba(227,23,62,.6);
     animation: cornerBlink 2.4s ease-in-out infinite;
+    will-change: opacity, transform;
   }
-  .corner.tl { top: -9px; left: -9px; border-right: 0; border-bottom: 0; }
-  .corner.tr { top: -9px; right: -9px; border-left: 0; border-bottom: 0; animation-delay: .6s; }
-  .corner.br { bottom: -9px; right: -9px; border-left: 0; border-top: 0; animation-delay: 1.2s; }
-  .corner.bl { bottom: -9px; left: -9px; border-right: 0; border-top: 0; animation-delay: 1.8s; }
+  .corner::before, .corner::after {
+    content: ""; position: absolute; background: var(--accent); border-radius: 2px;
+    box-shadow: 0 0 6px 1px rgba(227,23,62,.75), 0 0 14px rgba(227,23,62,.35);
+  }
+  .corner::before { width: 100%; height: 2px; }   /* เส้นแนวนอน */
+  .corner::after  { width: 2px; height: 100%; }   /* เส้นแนวตั้ง */
+  .corner.tl { top: -9px; left: -9px; }
+  .corner.tr { top: -9px; right: -9px; animation-delay: .6s; }
+  .corner.br { bottom: -9px; right: -9px; animation-delay: 1.2s; }
+  .corner.bl { bottom: -9px; left: -9px; animation-delay: 1.8s; }
+  .corner.tl::before, .corner.tl::after { top: 0; left: 0; }
+  .corner.tr::before, .corner.tr::after { top: 0; right: 0; }
+  .corner.br::before, .corner.br::after { bottom: 0; right: 0; }
+  .corner.bl::before, .corner.bl::after { bottom: 0; left: 0; }
   @keyframes cornerBlink { 0%,100% { opacity: .35; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
 
   /* แสงตามเมาส์ + แสงวาบพาดผ่านการ์ด */
@@ -334,6 +344,61 @@
   /* ลอยขึ้นลงเบาๆ */
   .frame { animation: spin 5s linear infinite, float 6s ease-in-out infinite; }
   @keyframes float { 50% { transform: translateY(-4px); } }
+
+  /* ====== ปรับขนาดอัตโนมัติ (มือถือ / iPad / คอม) ======
+     ขนาดตัวหนังสือและช่องว่างยืดหดตามความกว้างจอด้วย clamp(ค่าต่ำสุด, ตามจอ, ค่าสูงสุด) */
+  body { padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) clamp(28px, 5vw, 56px);
+    min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
+  .logo { font-size: clamp(22px, 7vw, 64px); margin-bottom: clamp(16px, 3vw, 28px); }
+  .frame { width: 100%; max-width: clamp(320px, 92vw, 760px); }
+  header { padding: clamp(18px, 3.5vw, 30px) 16px clamp(14px, 2.5vw, 22px); }
+  header h1 { font-size: clamp(24px, 5vw, 40px); }
+  .bio { font-size: clamp(11px, 1.6vw, 13px); }
+  main { padding: clamp(14px, 2.6vw, 22px) clamp(12px, 2.6vw, 22px) 4px; }
+  .section { margin-bottom: clamp(14px, 2.4vw, 20px); }
+  .label { font-size: clamp(9px, 1.3vw, 11px); letter-spacing: .3em; }
+  .box { padding: clamp(10px, 1.8vw, 14px); gap: clamp(10px, 1.8vw, 14px); }
+  .thumb { width: clamp(46px, 7vw, 60px); height: clamp(46px, 7vw, 60px); }
+  .info .t1 { font-size: clamp(13px, 2vw, 16px); }
+  .info .t2 { font-size: clamp(10px, 1.5vw, 12px); }
+  .info .t3 { font-size: clamp(8px, 1.2vw, 10px); letter-spacing: .25em; }
+  #time { font-size: clamp(15px, 2.4vw, 18px); }
+  .link { padding: clamp(11px, 1.8vw, 14px) clamp(12px, 2.2vw, 18px); font-size: clamp(12px, 1.9vw, 14px); }
+  .link svg { width: clamp(16px, 2.2vw, 19px); height: clamp(16px, 2.2vw, 19px); }
+  footer { padding: clamp(10px, 2vw, 16px) clamp(12px, 2.6vw, 22px) clamp(12px, 2.2vw, 18px); font-size: clamp(8px, 1.2vw, 10px); }
+
+  /* มือถือ: การ์ดเรียงแถวเดียว ตัวอักษรห่างน้อยลง ไม่ให้ล้นจอ */
+  @media (max-width: 600px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .logo { letter-spacing: .04em; }
+    .label { letter-spacing: .22em; }
+    .link { letter-spacing: .1em; }
+    .link .handle { display: inline; font-size: 10px; letter-spacing: .08em; }
+    footer { letter-spacing: .15em; }
+    .corner { width: 16px; height: 16px; }
+    .corner.tl, .corner.tr { top: -6px; } .corner.bl, .corner.br { bottom: -6px; }
+    .corner.tl, .corner.bl { left: -6px; } .corner.tr, .corner.br { right: -6px; }
+  }
+  /* มือถือจอเล็กมาก */
+  @media (max-width: 360px) {
+    .link .handle { display: none; }
+    footer #uptime { display: none; }
+  }
+  /* iPad: 2 คอลัมน์ ขนาดกลาง */
+  @media (min-width: 601px) and (max-width: 1024px) {
+    .frame { max-width: 700px; }
+  }
+  /* คอมจอใหญ่ */
+  @media (min-width: 1440px) {
+    .frame { max-width: 820px; }
+    .logo { font-size: 72px; }
+  }
+  /* มือถือแนวนอน: ลดความสูงส่วนหัว */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .logo { font-size: 28px; margin-bottom: 12px; }
+    header { padding: 12px 16px 10px; }
+  }
 
   /* ====== ชื่อด้านบน: ตัวอักษรเด้งเป็นคลื่น + ไล่สีรุ้ง ====== */
   .logo {
