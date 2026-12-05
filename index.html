@@ -5,11 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>impanneng</title>
 <script>
-  // Lite mode: auto on for weak devices / reduced-motion, or force it with ?lite in the URL
+  // Lite mode: off by default, force it with ?lite in the URL
   (function () {
     const q = new URLSearchParams(location.search);
-    const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-    const lite = q.has("lite") || (weak && !q.has("full")) || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const lite = q.has("lite") && !q.has("full");   // lite is OFF by default; add ?lite to the URL to force it
     if (lite) document.documentElement.classList.add("lite");
   })();
 </script>
@@ -478,18 +477,12 @@
   .en-foot { position: absolute; left: 52px; right: 52px; bottom: 24px; display: flex; justify-content: space-between;
     font-size: 10px; letter-spacing: .3em; color: var(--dim); text-transform: uppercase; }
 
-  /* on click: a hole opens from the click point, with a shockwave ring on its edge */
+  /* on click: the screen slowly blurs and fades away */
   #enter.hide { cursor: default; pointer-events: none;
-    -webkit-mask-image: radial-gradient(circle at var(--cx) var(--cy), transparent var(--r), #000 calc(var(--r) + 2px));
-    mask-image: radial-gradient(circle at var(--cx) var(--cy), transparent var(--r), #000 calc(var(--r) + 2px));
-    animation: iris 1s cubic-bezier(.65, 0, .25, 1) forwards; }
-  @keyframes iris { from { --r: 0px; } to { --r: var(--rmax); } }
-  .en-wave { position: fixed; inset: 0; z-index: 101; pointer-events: none;
-    background: radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--r) - 70px),
-      rgba(227,23,62,.3) calc(var(--r) - 2px), #ff5a6e var(--r), transparent calc(var(--r) + 3px));
-    animation: iris 1s cubic-bezier(.65, 0, .25, 1) forwards; }
-  .lite .en-title::before, .lite .en-title::after, .lite .en-wave { display: none; }
-  .lite #enter.hide { animation: none; -webkit-mask-image: none; mask-image: none; opacity: 0; transition: opacity .4s; }
+    animation: enterOut .9s ease-in-out forwards; }
+  @keyframes enterOut { from { opacity: 1; filter: blur(0); } to { opacity: 0; filter: blur(22px); } }
+  .lite .en-title::before, .lite .en-title::after { display: none; }
+  .lite #enter.hide { animation: none; opacity: 0; transition: opacity .4s; }
 
   /* after click: every piece slides in from its own side and locks into place */
   .fly { --dx: 0px; --dy: 0px;
@@ -563,8 +556,9 @@
 
 
   /* lite mode: switch off the heaviest effects */
-  .lite .beams, .lite #prism, .lite .scan, .lite .frame::before, .lite .card::after { display: none; }
+  .lite .beams, .lite .scan, .lite .frame::before, .lite .card::after { display: none; }
   .lite .stars span, .lite .corner { animation: none; }
+  .lite .stars span { opacity: .4; }
 
   @media (prefers-reduced-motion: reduce) {
     .frame, .frame::before, .corner, .card::after, .beams { animation: none; }
@@ -708,7 +702,7 @@
   const fmt = s => `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`;
 
   const stars = document.getElementById("stars");
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 70; i++) {
     const s = document.createElement("span");
     s.style.left = Math.random()*100 + "%";
     s.style.top = Math.random()*100 + "%";
@@ -735,7 +729,7 @@
 
   // ====== Prismatic particles ======
   (() => {
-    if (document.documentElement.classList.contains("lite")) return;
+    const lite = document.documentElement.classList.contains("lite");
     const cv = document.getElementById("prism"), ctx = cv.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let W, H, dpr, parts = [], mx = 0, my = 0;
@@ -762,7 +756,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (W !== lastW) {
         lastW = W;
-        const n = Math.min(28, Math.round(W * H / 40000));
+        const n = lite ? Math.min(45, Math.round(W * H / 20000)) : Math.min(90, Math.round(W * H / 12000));
         parts = Array.from({ length: n }, make);
       }
     }
@@ -1213,23 +1207,16 @@
   paintClock();
   const clockTimer = setInterval(paintClock, 1000);
 
-  function go(x = innerWidth / 2, y = innerHeight / 2) {
+  function go() {
     if (entered) return;
     entered = true;
     clearInterval(clockTimer);
-    // radius needed to reach the farthest corner from the click point
-    const rmax = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))) + 80;
-    const vars = `--cx:${x}px;--cy:${y}px;--rmax:${rmax}px;`;
-    enter.style.cssText += vars;
-    const wave = document.createElement("div");
-    wave.className = "en-wave"; wave.style.cssText = vars;
-    document.body.appendChild(wave);
     enter.classList.add("hide");
     document.body.classList.add("in");
     if (CONFIG.music.src) audio.play().catch(() => {});
-    setTimeout(() => { enter.remove(); wave.remove(); }, 1300);
+    setTimeout(() => enter.remove(), 1000);
   }
-  enter.addEventListener("click", e => go(e.clientX, e.clientY));
+  enter.addEventListener("click", () => go());
   document.addEventListener("keydown", e => {
     if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) go();
   });
