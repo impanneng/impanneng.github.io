@@ -535,10 +535,33 @@
     animation: ringspin 5s linear infinite; }
   @keyframes ringspin { to { transform: rotate(360deg); } }
 
+  /* FIM title: letters bob in a wave, with a quick RGB glitch every few seconds */
+  header h1 { display: block; width: fit-content; margin-inline: auto;
+    text-shadow: 0 0 22px rgba(227, 23, 62, .35); animation: fimGlitch 5s steps(1) infinite; }
+  header h1 .fl { display: inline-block; animation: fimBob 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -.28s); }
+  @keyframes fimBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.14em); } }
+  @keyframes fimGlitch {
+    0%, 91%, 100% { text-shadow: 0 0 22px rgba(227, 23, 62, .35); translate: 0 0; }
+    92% { text-shadow: -4px 0 var(--accent), 4px 0 #ff8a9a; translate: 3px 0; }
+    94% { text-shadow: 4px 0 var(--accent), -4px 0 #ff8a9a; translate: -3px 0; }
+    96% { text-shadow: -2px 0 var(--accent), 2px 0 #ff8a9a; translate: 1px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { header h1, header h1 .fl, .logo span { animation: none; } }
+
+  /* Listening box: reacts to the bass of the mp3 (JS writes --b / --h, 0..1) */
+  .player.beat { transition: none;
+    border-color: rgba(227, 23, 62, calc(.3 + var(--b, 0) * .7));
+    box-shadow: 0 0 calc(var(--b, 0) * 28px) rgba(227, 23, 62, calc(var(--b, 0) * .5)),
+                inset 0 0 calc(var(--b, 0) * 24px) rgba(227, 23, 62, calc(var(--b, 0) * .14)); }
+  .player.beat .thumb { scale: calc(1 + var(--b, 0) * .09); border-color: rgba(227, 23, 62, calc(.2 + var(--b, 0) * .7)); }
+  .player.beat .bars i { animation: none; height: calc(14% + var(--h, 0) * 86%); }
+  .player.beat .pbar i { box-shadow: 0 0 calc(var(--b, 0) * 10px) var(--accent); }
+  .lite .player.beat { box-shadow: none; }
+
+
   /* lite mode: switch off the heaviest effects */
   .lite .beams, .lite #prism, .lite .scan, .lite .frame::before, .lite .card::after { display: none; }
-  .lite .stars span, .lite .logo span, .lite .corner { animation: none; }
-  .lite .logo span { transform: none; }
+  .lite .stars span, .lite .corner { animation: none; }
 
   @media (prefers-reduced-motion: reduce) {
     .frame, .frame::before, .corner, .card::after, .beams { animation: none; }
@@ -671,7 +694,8 @@
     bio: "hi everyone my g",
     discordId: "1440347042605039790",
     timezone: "Asia/Bangkok",
-    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert" }
+    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert" },
+    bassSync: 0,   // seconds: raise if the visuals feel late, lower if they feel early
   };
   const DISCORD_ID = CONFIG.discordId;
   const TIMEZONE = CONFIG.timezone;
@@ -691,7 +715,15 @@
   const logo = document.querySelector(".logo");
   logo.textContent = CONFIG.logo;
   document.title = CONFIG.name;
-  document.querySelector("header h1").firstChild.textContent = CONFIG.name;
+  (() => {   // FIM: one span per letter so the letters can bob in a wave
+    const title = document.querySelector("header h1"), cur = title.querySelector(".cursor");
+    title.firstChild.textContent = "";
+    [...CONFIG.name].forEach((c, i) => {
+      const ch = document.createElement("span");
+      ch.className = "fl"; ch.style.setProperty("--i", i); ch.textContent = c === " " ? "\u00a0" : c;
+      title.insertBefore(ch, cur);
+    });
+  })();
   document.querySelector(".bio").textContent = CONFIG.bio;
   document.querySelector("footer span").textContent = CONFIG.logo;
   logo.innerHTML = [...logo.textContent].map((c, i) =>
@@ -980,6 +1012,75 @@
     if (!audio.paused) $("m-time").textContent = mmss(audio.currentTime) + (d ? " / " + mmss(d) : "");
   });
   $("vol").addEventListener("input", e => audio.volume = e.target.value);
+
+  // ====== Bass reactive visuals ======
+  // The mp3 is decoded once (off the audio path, so playback is never touched), reduced to a low-frequency
+  // loudness curve, and then read at audio.currentTime every frame.
+  const BASS = { env: null, fps: 60 };
+  async function analyseBass(src) {
+    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(res.status + " " + src);
+    const buf = await res.arrayBuffer();
+    const ab = await new Promise((ok, no) => {
+      const p = new AC(1, 1, 22050).decodeAudioData(buf, ok, no);
+      if (p && p.catch) p.catch(no);
+    });
+    const c0 = ab.getChannelData(0), c1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : c0;
+    const sr = ab.sampleRate, hop = Math.max(1, Math.round(sr / 60)), n = Math.floor(ab.length / hop);
+    const raw = new Float32Array(n), a = 1 - Math.exp(-2 * Math.PI * 150 / sr);   // ~150 Hz low-pass, twice
+    let y1 = 0, y2 = 0;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = i * hop, e = j + hop; j < e; j++) {
+        y1 += a * ((c0[j] + c1[j]) * 0.5 - y1); y2 += a * (y1 - y2); sum += y2 * y2;
+      }
+      raw[i] = Math.sqrt(sum / hop);
+    }
+    const ref = Math.max(Float32Array.from(raw).sort()[Math.floor(n * 0.92)] || 0, 1e-5);
+    const fps = sr / hop, k = Math.exp(-1 / (fps * 0.45)), env = new Float32Array(n);
+    let slow = 0, y = 0;
+    for (let i = 0; i < n; i++) {
+      const v = Math.min(1.4, raw[i] / ref);
+      slow = slow * k + v * (1 - k);                    // slow average: what a "hit" must rise above
+      const hit = Math.max(0, v - slow * 1.05) * 2.4;
+      y = Math.max(Math.min(1, v * 0.5 + hit * 0.8), y * 0.87);   // fast attack, quick release
+      env[i] = y;
+    }
+    return { env, fps };
+  }
+  if (CONFIG.music.src) setTimeout(() => analyseBass(CONFIG.music.src)
+    .then(r => { BASS.env = r.env; BASS.fps = r.fps; })
+    .catch(e => console.warn("bass analysis failed", e)), 600);
+
+  (() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const bars = [...document.querySelectorAll("#player .bars i")];
+    const sync = +CONFIG.bassSync || 0;
+    const at = t => {
+      const e = BASS.env, i = Math.floor(t * BASS.fps);
+      return e[i < 0 ? 0 : i >= e.length ? e.length - 1 : i];
+    };
+    const put = (el, name, v) => el.style.setProperty(name, v.toFixed(3));
+    let live = false;
+    (function frame() {
+      requestAnimationFrame(frame);
+      const on = !!BASS.env && !sp && !audio.paused && !audio.ended;
+      if (!on) {
+        if (live) {
+          live = false;
+          player.classList.remove("beat");
+          [player, ...bars].forEach(el => { el.style.removeProperty("--b"); el.style.removeProperty("--h"); });
+        }
+        return;
+      }
+      if (!live) { live = true; player.classList.add("beat"); }
+      const t = audio.currentTime + sync, b = at(t);
+      put(player, "--b", b);
+      bars.forEach((el, i) => put(el, "--h", Math.pow(at(t - i * 0.05), 0.8)));
+    })();
+  })();
+
 
   // Click-to-enter screen (browsers only allow audio after a click)
   const enter = $("enter"), enTitle = $("en-title"), enLog = $("en-log");
