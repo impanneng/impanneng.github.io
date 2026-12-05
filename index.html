@@ -49,7 +49,7 @@
     pointer-events: none;
     z-index: -2;
   }
-  .stars { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+  .stars { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
   .stars span {
     position: absolute; width: 2px; height: 2px; border-radius: 50%;
     background: #fff; opacity: .15;
@@ -358,10 +358,11 @@
   .logo:hover span { animation-duration: .9s, 2s; }
 
   /* ====== Prismatic particles ====== */
-  #prism { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; mix-blend-mode: screen; }
+  #prism { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1;
+    transform: translateZ(0); will-change: transform; pointer-events: none; mix-blend-mode: screen; }
   /* ลำแสงสีรุ้งหมุนช้าๆ ด้านหลัง */
   .beams {
-    position: fixed; left: 50%; top: 50%; width: 160vmax; height: 160vmax; z-index: -1;
+    position: fixed; left: 50%; top: 50vh; top: 50lvh; width: 160vmax; height: 160vmax; z-index: -1;
     transform: translate(-50%, -50%); pointer-events: none;
     background: conic-gradient(from 0deg,
       transparent 0 8%, rgba(227,23,62,.08) 10%, transparent 13%,
@@ -527,16 +528,28 @@
         depth: rand(.3, 1), phase: rand(0, Math.PI * 2)
       };
     }
+    let lastW = 0;
     function resize() {
+      // ใช้ขนาดจริงของ canvas (สูงเต็มจอแบบคงที่) แถบ Safari ยุบ/ขยายตอนเลื่อนจะไม่ทำให้กระตุก
+      const newW = cv.clientWidth, newH = cv.clientHeight;
+      if (newW === W && newH === H) return;
       dpr = Math.min(devicePixelRatio || 1, 2);
-      W = innerWidth; H = innerHeight;
+      W = newW; H = newH;
       cv.width = W * dpr; cv.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.min(110, Math.round(W * H / 12000));
-      parts = Array.from({ length: n }, make);
+      // สร้าง particle ใหม่เฉพาะตอนความกว้างจอเปลี่ยนจริง (เช่น หมุนจอ)
+      if (W !== lastW) {
+        lastW = W;
+        const n = Math.min(110, Math.round(W * H / 12000));
+        parts = Array.from({ length: n }, make);
+      }
     }
     addEventListener("resize", resize); resize();
-    addEventListener("pointermove", e => { mx = (e.clientX / W - .5); my = (e.clientY / H - .5); });
+    // parallax ใช้เฉพาะเมาส์ ไม่ใช้ตอนลากนิ้วเลื่อนหน้า
+    addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse") return;
+      mx = (e.clientX / W - .5); my = (e.clientY / H - .5);
+    });
 
     function shard(p, a) {
       // คริสตัลสามเหลี่ยม/เพชร ไล่สีรุ้ง
