@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Earth 3D</title>
+<style>
+:root{--bg:#000;--fg:#6f8f78;box-sizing:border-box}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#6f8f78}}
+:root[data-theme="dark"]{--bg:#000;--fg:#6f8f78}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+/* safe-area: keep the canvas clear of notches and home bars */
+#stage{position:fixed;inset:0;box-sizing:border-box;background:var(--bg);
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+canvas{display:block;width:100%;height:100%}
+#credit{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top,0px));
+  font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--fg);opacity:.7;pointer-events:none}
+#credit b{font-weight:normal;color:transparent;
+  background:linear-gradient(90deg,#6f8f78 0%,#6f8f78 38%,#eafff0 50%,#6f8f78 62%,#6f8f78 100%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 3.2s linear infinite}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+@media (max-width:620px){#credit{display:none}}
+
+/* ---------- floating code window ---------- */
+#codewin{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  width:min(88vw,720px);height:32vh;min-height:150px;
+  display:flex;flex-direction:column;overflow:hidden;z-index:2;
+  background:rgba(15,18,24,.78);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.12);border-radius:10px;
+  box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.05);
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+  color:#c9d1d9;
+}
+#titlebar{flex:none;position:relative;height:30px;display:flex;align-items:center;padding:0 12px;
+  background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.08);user-select:none}
+.dot{width:12px;height:12px;border-radius:50%;margin-right:8px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.35)}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+#wintitle{position:absolute;left:0;right:0;text-align:center;pointer-events:none;
+  color:#9aa4b2;font-size:12px;letter-spacing:.02em}
+#lnstat{margin-left:auto;color:#5f6b7a;font-size:11px;position:relative}
+#codebody{flex:1;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:8px 0 10px;outline:none;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#codebody::-webkit-scrollbar{width:8px;height:8px}
+#codebody::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+#codebody::-webkit-scrollbar-corner{background:transparent}
+#codelines{display:inline-block;min-width:100%;transition:opacity .45s ease}
+#codelines.fade{opacity:0}
+.l{display:flex;white-space:pre}
+.ln{flex:none;position:sticky;left:0;width:4.2em;padding-right:1.2em;text-align:right;
+  color:#4a5463;background:rgba(14,17,23,.94);user-select:none}
+.tx{flex:1;padding-right:16px}
+.k{color:#c792ea}            /* keywords */
+.b{color:#82aaff}            /* built-ins */
+.f{color:#7fd6f5}            /* function calls */
+.u{color:#ffcb6b}            /* CONSTANTS */
+.n{color:#f78c6c}            /* numbers */
+.s{color:#c3e88d}            /* strings */
+.c{color:#6b7684;font-style:italic} /* comments */
+@media (max-width:620px){
+  #codewin{font-size:10.5px;width:92vw}
+  #wintitle{font-size:11px}
+}
+/* portrait / vertical screens (phones, 9:16 video) */
+@media (orientation:portrait){
+  #codewin{width:92vw;height:34vh;bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width:420px){#lnstat{display:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="credit">art by <b>@impanneng</b> · earth remix · click or press Space to replay</div>
+
+<div id="codewin" aria-label="Source code">
+  <div id="titlebar">
+    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span id="wintitle">earth_3d.html · javascript</span>
+    <span id="lnstat"></span>
+  </div>
+  <div id="codebody" tabindex="0"><div id="codelines"></div></div>
+</div>
+
+<script>
+"use strict";
+
+/* ==========================================================================
+   1. CONFIG
+   ========================================================================== */
+const TAU = Math.PI * 2;
+const CFG = {
+  DURATION: 14,          // length of one loop (seconds)
+  GROW_T: 1.0,           // earth starts growing / scanning in
+  MOON_T: 3.0,           // moon and satellite appear
+  BLOW_T: 11.0,          // finale: everything swirls into a vortex and collapses
+  CAM: 5,                // camera distance (perspective)
+  PITCH: 0.28,           // tilt toward the camera
+  TILT: 0.41,            // axial tilt (~23.5 degrees)
+  EARTH_POINTS: 140000,
+  CLOUD_POINTS: 220000,
+  STAR_COUNT: 500,
+  WORD: "EARTH",
+  INTRO_TEXT: "render(earth)",
+  GLITCH: "01<>{}[]#$%&*+=?!ABXZ",
+  DPR_MAX: 2,
+  CENTER_Y: 0.38,        // earth centre (max) as a fraction of screen height, above the code window
+  CREDIT: "@impanneng",
+};
+// Point "kinds": decide how a point is shaded and which character it gets.
+const KIND = { CLOUD: 0, SATELLITE: 1, STAR: 2, EARTH: 3, MOON: 4 };
+
+// Sun direction (view space) and the half-vector used for specular highlights.
+const SUN = (() => {
+  const v = [-0.75, 0.25, 0.45], l = Math.hypot(...v);
+  const n = v.map(a => a / l), h = [n[0], n[1], n[2] + 1], hl = Math.hypot(...h);
+  return { x: n[0], y: n[1], z: n[2], hx: h[0] / hl, hy: h[1] / hl, hz: h[2] / hl };
+})();
+
+/* ==========================================================================
+   2. MATH UTILITIES
+   ========================================================================== */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smoothstep = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+// "back" easing: overshoots slightly before settling at 1 (used for pop-in effects)
+const easeBack = x => { x = clamp(x) - 1; return 1 + 2.9 * x ** 3 + 1.9 * x ** 2; };
+
+// Small deterministic random generator so the world looks the same every load.
+const rnd = (() => {
+  let s = 11;
+  return () => {
+    s |= 0; s = s + 0x6D2B79F5 | 0;
+    let t = Math.imul(s ^ s >>> 15, 1 | s);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+})();
+
+// Cheap smooth 3D noise (sum of sines). `k` scales the frequency.
+function noise(x, y, z, k = 1) {
+  x *= k; y *= k; z *= k;
+  return (Math.sin(4 * x + 1.7 * y) * Math.sin(5 * y - 2 * z + .9)
+        + .6 * Math.sin(7 * z + 3 * x)
+        + .4 * Math.sin(11 * x - 5 * z + 2) * Math.sin(9 * y + 1)) / 2;
+}
+
+// 3x3 matrices stored as flat arrays (row-major).
+function matMul(a, b) {
+  const r = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    r.push(a[i*3]*b[j] + a[i*3+1]*b[3+j] + a[i*3+2]*b[6+j]);
+  return r;
+}
+function rotation(yaw, pitch, roll) {
+  let c = Math.cos(yaw), s = Math.sin(yaw);
+  const Ry = [c, 0, s, 0, 1, 0, -s, 0, c];
+  c = Math.cos(pitch); s = Math.sin(pitch);
+  const Rx = [1, 0, 0, 0, c, -s, 0, s, c];
+  c = Math.cos(roll); s = Math.sin(roll);
+  const Rz = [c, -s, 0, s, c, 0, 0, 0, 1];
+  return matMul(Rz, matMul(Rx, Ry));
+}
+
+// Evenly spread point i of n on the unit sphere (Fibonacci lattice).
+function fibonacciPoint(i, n, out, o) {
+  const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y * y);
+  const th = Math.PI * (1 + Math.sqrt(5)) * (i + .5);
+  out[o] = r * Math.cos(th); out[o + 1] = y; out[o + 2] = r * Math.sin(th);
+}
+
+/* ==========================================================================
+   3. WORLD GENERATION (runs once)
+   ========================================================================== */
+// Continents and islands as (lat, lon, radius in degrees) blobs.
+const LAND_BLOBS = [
+  [55,-105,22],[45,-85,15],[35,-100,15],[62,-130,10],[25,-105,8],[15,-90,7],[65,-150,9],[73,-40,13],[68,-100,12],
+  [-5,-62,17],[-20,-58,15],[-35,-67,9],[-48,-70,5],[5,-70,8],[-10,-42,10],
+  [48,12,10],[60,15,8],[41,-4,6],[54,-3,4],[40,15,4],[62,35,8],
+  [20,15,18],[5,20,17],[8,38,9],[-10,25,15],[-25,25,12],[31,-5,8],[-19,47,5],
+  [55,70,20],[58,110,18],[62,140,13],[45,90,15],[35,100,14],[30,70,10],[25,50,10],[22,78,10],
+  [48,125,10],[30,115,10],[15,100,8],[5,102,5],[-2,115,8],[-3,102,5],[-6,110,4],[36,138,4],
+  [13,122,4],[65,95,15],[-25,134,15],[-33,147,6],[-20,125,10],[-41,173,4],[65,20,6],[65,-19,3],
+  [8,81,2],[23,121,2],[37,127,4],[21,-78,4],[19,-71,2.5],[-42,147,2.5],[51,143,3],[74,57,4],
+  [68,-72,8],[80,-80,6],[78,16,4],[-6,145,7],[-2,121,4],[39,35,6],[32,54,8],[48,65,12],
+  [46,103,8],[10,-84,3],[-10,-75,8],[-1,-52,6],[0,18,8],[-15,135,8],
+].map(([lat, lon, r]) => {
+  const a = lat * Math.PI / 180, o = lon * Math.PI / 180;
+  return [Math.cos(a) * Math.sin(o), Math.sin(a), Math.cos(a) * Math.cos(o), r * Math.PI / 180];
+});
+
+const COLORS = {
+  ice: [.92, .96, 1], mountain: [.5, .4, .3], desert: [.85, .7, .35],
+  boreal: [.15, .35, .22], temperate: [.2, .55, .2], tropical: [.05, .45, .12],
+  deepSea: [.03, .18, .6], shallowSea: [.1, .55, .8], city: [1, .75, .3],
+};
+
+// Decide land / ice / colour for one point on the sphere.
+function classifyTerrain(x, y, z) {
+  const lat = Math.asin(y) * 180 / Math.PI, lon = Math.atan2(x, z) * 180 / Math.PI;
+  const absLat = Math.abs(lat), n = noise(x, y, z);
+  let m = -9; // "how deep inside a land blob" (negative = open water)
+  for (const b of LAND_BLOBS) {
+    const ang = Math.acos(clamp(x * b[0] + y * b[1] + z * b[2], -1, 1));
+    m = Math.max(m, 1 - ang / (b[3] * (1 + .3 * n + .1 * noise(x, y, z, 3.3))));
+  }
+  const land = m > 0 || lat < -72 + 3 * n;
+  const ice = (absLat > 68 + 5 * n || (lat > 60 && lon > -75 && lon < -12 && land) || lat > 77) && absLat > 55;
+  let color, gloss;
+  if (ice) { color = COLORS.ice; gloss = .35; }
+  else if (land) {
+    const isDesert = absLat > 12 && absLat < 38 && noise(x, y, z, 2.3) > .02;
+    color = noise(x, y, z, 5) > .5 ? COLORS.mountain : isDesert ? COLORS.desert
+          : absLat > 50 ? COLORS.boreal : absLat > 25 ? COLORS.temperate : COLORS.tropical;
+    gloss = .06;
+  } else {
+    const s = clamp((m + .35) / .35); // shallow water near the coast
+    const d = COLORS.deepSea, sh = COLORS.shallowSea;
+    color = [d[0]*(1-s)+sh[0]*s, d[1]*(1-s)+sh[1]*s, d[2]*(1-s)+sh[2]*s];
+    gloss = 1; // ocean is shiny
+  }
+  const city = land && !ice && noise(x, y, z, 3.7) > 0 && rnd() < .07 && lat > -40 && lat < 62;
+  return { color, gloss, city };
+}
+
+function buildEarth() {
+  const n = CFG.EARTH_POINTS;
+  const e = { n, dir: new Float32Array(n*3), col: new Float32Array(n*3), gloss: new Float32Array(n),
+              radius: new Float32Array(n).fill(1), pid: new Int32Array(n), isCity: new Uint8Array(n) };
+  for (let i = 0; i < n; i++) {
+    fibonacciPoint(i, n, e.dir, i * 3);
+    const t = classifyTerrain(e.dir[i*3], e.dir[i*3+1], e.dir[i*3+2]);
+    const jitter = .85 + .15 * rnd(); // slight per-point brightness variation
+    e.col[i*3] = t.color[0] * jitter; e.col[i*3+1] = t.color[1] * jitter; e.col[i*3+2] = t.color[2] * jitter;
+    e.gloss[i] = t.gloss; e.pid[i] = rnd() * 10000 | 0;
+    if (t.city) { e.isCity[i] = 1; e.radius[i] = 1.006; } // cities sit just above the surface
+  }
+  return e;
+}
+
+function buildClouds() {
+  const n = CFG.CLOUD_POINTS, tmp = new Float32Array(3), dir = [], shade = [], pid = [];
+  for (let i = 0; i < n; i++) {
+    fibonacciPoint(i, n, tmp, 0);
+    const [x, y, z] = tmp;
+    if (noise(x, y, z, 1.6) + .5 * noise(x, y, z, 4.1) + .2 * Math.sin(y * 9) > .3) {
+      dir.push(x, y, z); shade.push(.85 + .15 * rnd()); pid.push(rnd() * 10000 | 0);
+    }
+  }
+  return { n: shade.length, dir: Float32Array.from(dir), shade, pid };
+}
+
+function sphereMesh(rings, segments) { // small sphere used for the moon and satellite
+  const out = [];
+  for (let i = 0; i < rings; i++) {
+    const a = .15 + (Math.PI - .3) * i / (rings - 1);
+    for (let j = 0; j < segments; j++) {
+      const b = TAU * j / segments;
+      out.push(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b));
+    }
+  }
+  return out;
+}
+
+function buildMoon() {
+  const mesh = sphereMesh(52, 80), n = mesh.length / 3, shade = [], pid = [];
+  for (let i = 0; i < n; i++) {
+    const x = mesh[i*3], y = mesh[i*3+1], z = mesh[i*3+2];
+    let v = .72 * (.7 + .3 * clamp(noise(x, y, z, 2.5) + .5));
+    if (noise(x, y, z, 4) > .45) v *= .6; // craters
+    shade.push(v); pid.push(rnd() * 10000 | 0);
+  }
+  return { n, mesh, shade, pid };
+}
+
+function buildStars() {
+  const s = { pos: [], phase: [], pid: [], shade: [] };
+  for (let i = 0; i < CFG.STAR_COUNT; i++) {
+    s.pos.push(-3.6 + 7.2 * rnd(), -2.8 + 5.6 * rnd(), -2.8 + .6 * rnd());
+    s.phase.push(rnd() * TAU); s.pid.push(rnd() * 10000 | 0); s.shade.push(.45 + .5 * rnd());
+  }
+  return s;
+}
+
+const EARTH = buildEarth(), CLOUDS = buildClouds(), MOON = buildMoon(), STARS = buildStars();
+const SAT_MESH = sphereMesh(3, 4);
+
+/* ==========================================================================
+   4. CANVAS, CHARACTER GRID AND BUFFERS
+   ========================================================================== */
+const canvas = document.getElementById("cv"), ctx = canvas.getContext("2d");
+const codeWin = document.getElementById("codewin");
+const view = { W: 0, H: 0, cw: 0, ch: 0, cols: 0, rows: 0, scale: 0, cy: 0, dpr: 1, moonSize: .2, moonRx: 1.75, moonRy: 1.3 };
+// One entry per character cell: the nearest point that landed in it.
+let buf = null, bloomSmall = null, bloomTiny = null;
+
+function resize() {
+  const v = view, r = canvas.getBoundingClientRect();
+  v.dpr = Math.min(CFG.DPR_MAX, window.devicePixelRatio || 1);
+  v.W = r.width; v.H = r.height;
+  canvas.width = v.W * v.dpr; canvas.height = v.H * v.dpr;
+  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+
+  // Portrait screens are narrow, so size the earth against a narrower reference width.
+  const portrait = v.H > v.W;
+  const sc = Math.min(v.W / (portrait ? 560 : 960), v.H / 760);
+  // The moon circles the earth in the screen plane, always outside the earth + clouds,
+  // so it never overlaps the planet. The earth is sized so that whole orbit fits on screen.
+  const winTop = codeWin.getBoundingClientRect().top - r.top;
+  v.cy = Math.min(v.H * CFG.CENTER_Y, (winTop + 26) / 2);
+  v.moonSize = portrait ? .13 : .18;
+  v.moonRx = portrait ? 1.42 : 1.8; v.moonRy = 1.42;
+  const fit = 1.07; // margin for perspective
+  v.scale = Math.max(40, Math.min(215 * sc,
+    (v.W / 2 - 10) / ((v.moonRx + v.moonSize) * fit),
+    (v.cy - 34) / ((v.moonRy + v.moonSize) * fit),
+    (winTop - v.cy - 8) / ((v.moonRy + v.moonSize) * fit)));
+  const fontPx = clamp(Math.round(5 * sc), 5, 10); // 5px to 10px depending on screen
+  ctx.font = `bold ${fontPx}px ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace`;
+  ctx.textBaseline = "top";
+  v.cw = Math.max(3, Math.round(ctx.measureText("M").width));
+  v.ch = Math.round(fontPx * 1.2);
+  v.cols = Math.floor(v.W / v.cw); v.rows = Math.floor(v.H / v.ch);
+
+  const n = v.cols * v.rows;
+  buf = {
+    depth: new Float32Array(n), lum: new Float32Array(n),
+    r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n),
+    kind: new Int8Array(n), flying: new Uint8Array(n), pid: new Int32Array(n),
+    gloss: new Float32Array(n), half: new Uint8Array(n),
+    firstOn: new Float32Array(n).fill(Infinity),            // when a cell first lit up (for glitch)
+    settle: new Float32Array(n).map(() => .12 + rnd() * .5), // how long each cell glitches
+  };
+  bloomSmall = document.createElement("canvas"); bloomTiny = document.createElement("canvas");
+  bloomSmall.width = Math.ceil(canvas.width / 5);  bloomSmall.height = Math.ceil(canvas.height / 5);
+  bloomTiny.width = Math.ceil(canvas.width / 18);  bloomTiny.height = Math.ceil(canvas.height / 18);
+}
+
+/* ==========================================================================
+   5. PROJECTION, SHADING AND Z-BUFFER
+   ========================================================================== */
+let now = 0, dissolving = false; // current time and "earth is breaking apart" flag
+
+// Draw one 3D point into the grid.
+// (x,y,z) position, (nx,ny,nz) normal, (r,g,b) colour, gloss = specular amount,
+// glow = self-illumination, fade = opacity, pid = per-point random id.
+function plot(x, y, z, nx, ny, nz, r, g, b, gloss, glow, kind, fade, pid) {
+  const v = view;
+  let flying = 0;
+  if (dissolving) { // finale: points spiral around the axis, flatten into a disc and collapse to the core
+    const e = clamp((now - CFG.BLOW_T - .35 * (pid % 101) / 101) / 1.2);
+    if (e > 0) {
+      const ang = e * e * 7, c = Math.cos(ang), s = Math.sin(ang), shrink = 1 - e ** 1.6;
+      const rx = x * c - z * s, rz = x * s + z * c;
+      x = rx * shrink; z = rz * shrink; y *= shrink * (1 - .55 * e);
+      if (e > .12 && pid % 3) return;            // thin out: 1 in 3 points keep swirling, as letters
+      flying = e > .12 ? 1 : 0;
+      glow += .7 * e;                            // brighter as it compresses
+      fade *= 1 - smoothstep(.9, 1, e);
+    }
+  }
+  if (fade <= 0 || z >= CFG.CAM - .12) return;
+
+  // perspective projection into a character cell
+  const k = CFG.CAM / Math.max(CFG.CAM - z, .1);
+  const col = Math.floor((v.W / 2 + x * k * v.scale) / v.cw);
+  const rowF = (v.cy - y * k * v.scale) / v.ch, row = Math.floor(rowF);
+  if (col < 0 || col >= v.cols || row < 0 || row >= v.rows) return;
+  const id = row * v.cols + col;
+  if (z <= buf.depth[id]) return;                  // z-buffer test: keep the nearest point only
+
+  // lighting: diffuse + rim + specular (+ atmosphere on the earth)
+  if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  const diff = Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z);
+  const solid = kind === KIND.CLOUD || kind === KIND.EARTH || kind === KIND.MOON;
+  const spec = solid ? Math.max(0, nx * SUN.hx + ny * SUN.hy + nz * SUN.hz) ** 30 * gloss : 0;
+  const lum = .12 + .95 * diff + .3 * (1 - nz) ** 2 + .6 * glow;
+  const atmo = kind === KIND.EARTH ? (1 - nz) ** 2.5 * clamp(.25 + 1.3 * diff) * 1.2 : 0;
+  const dof = (.55 + .45 * clamp((z + .8) / 1.6)) * fade; // far points are dimmer
+  const glare = .9 * spec + .25 * glow;
+
+  buf.depth[id] = z;
+  buf.lum[id] = clamp((lum * (.35 + .65 * Math.max(r, g, b)) + .45 * spec + .5 * atmo) * dof);
+  buf.r[id] = (r * lum * 1.15 + glare + atmo * .25) * dof;
+  buf.g[id] = (g * lum * 1.15 + glare + atmo * .5) * dof;
+  buf.b[id] = (b * lum * 1.15 + glare + atmo) * dof;
+  buf.kind[id] = kind; buf.flying[id] = flying; buf.pid[id] = pid; buf.gloss[id] = gloss;
+  buf.half[id] = rowF - row >= .5 ? 1 : 0;        // upper / lower half of the cell (star glyph choice)
+}
+
+/* ==========================================================================
+   6. SCENE: what gets drawn at time t
+   ========================================================================== */
+function drawStars(t) {
+  if (t <= .6) return;
+  const appear = smoothstep(.6, 1.6, t);
+  for (let i = 0; i < CFG.STAR_COUNT; i++) {
+    const twinkle = .35 + .65 * (.5 + .5 * Math.sin(t * 3 + STARS.phase[i] * 5)), c = STARS.shade[i];
+    plot(STARS.pos[i*3], STARS.pos[i*3+1], STARS.pos[i*3+2], 0, 0, 1,
+         c * .8, c * .9, c, 0, 0, KIND.STAR, appear * twinkle, STARS.pid[i]);
+  }
+}
+
+// `grow` = { size, limit }: size pops in with an overshoot; limit is the scan line (south to north).
+function drawEarth(t, M, grow) {
+  const E = EARTH;
+  for (let i = 0; i < E.n; i++) {
+    const dx = E.dir[i*3], dy = E.dir[i*3+1], dz = E.dir[i*3+2];
+    const reveal = clamp((grow.limit - dy) / .12);
+    if (reveal <= 0) continue;
+    const nx = M[0]*dx + M[1]*dy + M[2]*dz, ny = M[3]*dx + M[4]*dy + M[5]*dz, nz = M[6]*dx + M[7]*dy + M[8]*dz;
+    if (nz < -.12 && !dissolving) continue; // far side is hidden anyway, skip for speed
+    let r = E.col[i*3], g = E.col[i*3+1], b = E.col[i*3+2], glow = 0;
+    if (E.isCity[i]) { // city lights fade in on the night side and flicker
+      const night = 1 - smoothstep(-.02, .22, nx * SUN.x + ny * SUN.y + nz * SUN.z);
+      r = r * (1 - night) + COLORS.city[0] * night; g = g * (1 - night) + COLORS.city[1] * night;
+      b = b * (1 - night) + COLORS.city[2] * night;
+      glow = .9 * night * (.7 + .3 * Math.sin(t * 3 + i));
+    }
+    const f = E.radius[i] * grow.size, lx = dx * f, ly = dy * f, lz = dz * f;
+    plot(M[0]*lx + M[1]*ly + M[2]*lz, M[3]*lx + M[4]*ly + M[5]*lz, M[6]*lx + M[7]*ly + M[8]*lz,
+         nx, ny, nz, r, g, b, E.gloss[i], glow, KIND.EARTH, reveal, E.pid[i]);
+  }
+}
+
+function drawClouds(t, Mc, grow) { // Mc rotates twice as fast, so clouds drift over the ground
+  const C = CLOUDS, f = 1.03 * grow.size;
+  for (let i = 0; i < C.n; i++) {
+    const dx = C.dir[i*3], dy = C.dir[i*3+1], dz = C.dir[i*3+2];
+    const reveal = clamp((grow.limit - dy * f) / .12);
+    if (reveal <= 0) continue;
+    const nx = Mc[0]*dx + Mc[1]*dy + Mc[2]*dz, ny = Mc[3]*dx + Mc[4]*dy + Mc[5]*dz, nz = Mc[6]*dx + Mc[7]*dy + Mc[8]*dz;
+    if (nz < -.12 && !dissolving) continue;
+    const lx = dx * f, ly = dy * f, lz = dz * f, c = C.shade[i];
+    plot(Mc[0]*lx + Mc[1]*ly + Mc[2]*lz, Mc[3]*lx + Mc[4]*ly + Mc[5]*lz, Mc[6]*lx + Mc[7]*ly + Mc[8]*lz,
+         nx, ny, nz, .95 * c, .97 * c, c, .3, 0, KIND.CLOUD, reveal, C.pid[i]);
+  }
+}
+
+function drawSatellite(t) { // glowing head followed by a fading trail, on a tilted orbit
+  const phase = TAU * 3 * t / CFG.DURATION, ct = Math.cos(.9), st = Math.sin(.9);
+  for (let j = 0; j < 14; j++) {
+    const a = phase - .08 * j, px = 1.28 * Math.cos(a), pz = 1.28 * Math.sin(a), size = .035 * (1 - j / 16);
+    for (let q = 0; q < SAT_MESH.length / 3; q++)
+      plot(px * ct + SAT_MESH[q*3] * size, px * st + SAT_MESH[q*3+1] * size, pz + SAT_MESH[q*3+2] * size,
+           0, 0, 1, .7, 1, 1, 0, .95 * (1 - j / 14), KIND.SATELLITE, 1, j * 97 + q);
+  }
+}
+
+function drawMoon(t) {
+  const size = view.moonSize * easeBack((t - CFG.MOON_T) / .8), a = TAU * t / CFG.DURATION + 1;
+  const cx = view.moonRx * Math.cos(a), cy = view.moonRy * Math.sin(a), cz = .25 * Math.sin(a + 1);
+  for (let i = 0; i < MOON.n; i++) {
+    const x = MOON.mesh[i*3], y = MOON.mesh[i*3+1], z = MOON.mesh[i*3+2], c = MOON.shade[i];
+    plot(cx + x * size, cy + y * size, cz + z * size, x, y, z, c, c, c * 1.02, .1, 0, KIND.MOON, 1, MOON.pid[i]);
+  }
+}
+
+function renderScene(t) {
+  now = t;
+  buf.depth.fill(-9); buf.lum.fill(0); buf.kind.fill(0); buf.flying.fill(0);
+  const yaw = TAU * t / CFG.DURATION;
+  const M = rotation(yaw, CFG.PITCH, CFG.TILT), Mc = rotation(2 * yaw, CFG.PITCH, CFG.TILT);
+
+  dissolving = false;
+  drawStars(t);                       // stars never scatter
+  if (t <= CFG.GROW_T) return;
+
+  dissolving = t > CFG.BLOW_T;
+  const grow = { size: easeBack((t - CFG.GROW_T) / 1.3),
+                 limit: -1.1 + 2.4 * smoothstep(CFG.GROW_T, CFG.GROW_T + 2.2, t) };
+  drawEarth(t, M, grow);
+  drawClouds(t, Mc, grow);
+  if (t > CFG.MOON_T) { drawSatellite(t); drawMoon(t); }
+}
+
+// Fill 1-cell gaps inside the earth (sparse points near the limb) using the surrounding cells.
+function fillHoles() {
+  const { cols, rows } = view, B = buf, fill = [];
+  const isEarth = i => B.kind[i] === KIND.EARTH && B.lum[i] > .03;
+  for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
+    const id = r * cols + c;
+    if (B.lum[id] > .03) continue;
+    let n = 0, src = 0;
+    for (const j of [id - 1, id + 1, id - cols, id + cols]) if (isEarth(j)) { n++; src = j; }
+    if (n >= 3) fill.push(id, src);
+  }
+  for (let i = 0; i < fill.length; i += 2) {
+    const id = fill[i], s = fill[i + 1];
+    B.lum[id] = B.lum[s]; B.r[id] = B.r[s]; B.g[id] = B.g[s]; B.b[id] = B.b[s];
+    B.kind[id] = KIND.EARTH; B.gloss[id] = B.gloss[s]; B.pid[id] = B.pid[s];
+    B.depth[id] = B.depth[s]; B.half[id] = B.half[s]; B.flying[id] = 0;
+  }
+}
+
+/* ==========================================================================
+   7. ASCII CONVERSION AND OVERLAYS
+   ========================================================================== */
+const OCEAN_DARK = ".:;rxv", OCEAN_BRIGHT = "8B%$@", CLOUD_BRIGHT = "@$B8%";
+const STAR_CHARS = [["+", "."], ["+", "*"], ["*", "+"], ["+", "+"]];
+const randomGlitch = () => CFG.GLITCH[Math.random() * CFG.GLITCH.length | 0];
+
+// Pick the glyph for a cell from its kind and brightness.
+function pickChar(kind, lum, gloss, row, col) {
+  const letter = CFG.WORD[(col + row * 3) % CFG.WORD.length];
+  if (kind === KIND.EARTH && gloss > .5) { // ocean: water symbols, then letters, then bright sparkles
+    if (lum < .42) return OCEAN_DARK[Math.min(OCEAN_DARK.length - 1, Math.floor(lum / .42 * OCEAN_DARK.length))];
+    return lum < .85 ? letter : OCEAN_BRIGHT[(row + col) % OCEAN_BRIGHT.length];
+  }
+  if (lum > .8) return CLOUD_BRIGHT[(row * 7 + col) % CLOUD_BRIGHT.length]; // clouds / ice / highlights
+  return lum > .1 ? letter : ".:"[(row + col) % 2];                         // land and moon: EARTH letters
+}
+
+const quantize = v => { v = clamp(v) * 255 | 0; return v - v % 10; }; // 10-step colours keep the style retro
+
+function putChar(ch, x, y, r, g, b) {
+  if (r + g + b === 0) return;
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillText(ch, x, y);
+}
+
+// Convert the whole buffer to characters and draw them. Returns how many EARTH letters were shown.
+function drawAscii(t) {
+  const { cols, rows, cw, ch } = view, B = buf;
+  let letters = 0;
+  const glitching = t < CFG.MOON_T + .8;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const id = r * cols + c;
+    if (B.lum[id] <= .03) { B.firstOn[id] = Infinity; continue; }
+    if (B.firstOn[id] === Infinity) B.firstOn[id] = t;
+    const kind = B.kind[id], flying = B.flying[id];
+    let red = B.r[id], green = B.g[id], blue = B.b[id], glyph;
+
+    if (kind === KIND.STAR) glyph = STAR_CHARS[B.pid[id] % 4][B.half[id]];
+    else if (kind === KIND.SATELLITE && !flying) glyph = B.lum[id] > .5 ? "*" : "o";
+    else glyph = pickChar(kind, B.lum[id], B.gloss[id], r, c);
+    if (flying) glyph = CFG.WORD[B.pid[id] % CFG.WORD.length]; // scattered pieces turn into letters
+
+    // glitch: a cell that just appeared flickers through random symbols and a whitish tint
+    if (glitching && !flying && kind !== KIND.STAR && t - B.firstOn[id] < B.settle[id]) {
+      glyph = randomGlitch(); red = red * .5 + .45; green = green * .5 + .45; blue = blue * .5 + .45;
+    }
+    if (CFG.WORD.includes(glyph)) letters++;
+    putChar(glyph, c * cw, r * ch, quantize(red), quantize(green), quantize(blue));
+  }
+  return letters;
+}
+
+// Typed intro: cursor blink, typing, glitch fade, and a closing cursor at the end of the loop.
+function drawIntro(t) {
+  const { cols, cw, ch, cy } = view, text = CFG.INTRO_TEXT;
+  const row = Math.floor(cy / ch), col0 = Math.floor(cols / 2) - Math.floor(text.length / 2);
+  const blink = (t * 2.2) % 1 < .55, mid = Math.floor(cols / 2);
+  if (t < .3) { if (blink) putChar("_", mid * cw, row * ch, 220, 255, 225); }
+  else if (t < .9) {
+    const n = Math.floor((t - .3) / .5 * text.length) + 1;
+    [...(text.slice(0, n) + "_")].forEach((g, i) => putChar(g, (col0 + i) * cw, row * ch, 220, 255, 225));
+  } else if (t < 1.3) {
+    const f = 1 - (t - .9) / .4;
+    [...text].forEach((g, i) => {
+      if (Math.random() < .6) g = randomGlitch();
+      if (Math.random() < f) { const v = 255 * f | 0; putChar(g, (col0 + i) * cw, row * ch, v * .55 | 0, v, v * .65 | 0); }
+    });
+  } else if (t > CFG.DURATION - .28 && blink) putChar("_", mid * cw, row * ch, 220, 255, 225);
+}
+
+// Minimal HUD: time (top centre) and an info block in the top-left corner
+// (moved up from the bottom so the code window never covers it).
+function drawHud(t, letters) {
+  if (t <= 1.3) return;
+  const { W, H } = view, M = rotation(TAU * t / CFG.DURATION, CFG.PITCH, CFG.TILT);
+  const lat = Math.asin(clamp(M[7], -1, 1)) * 180 / Math.PI, lon = Math.atan2(M[6], M[8]) * 180 / Math.PI;
+  const px = Math.max(10, Math.round(12 * Math.min(W / 960, H / 760)));
+  const sign = v => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(2).padStart(6, "0");
+  ctx.save();
+  ctx.font = `${px}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "top";
+  ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.arc(W / 2 - px * 4, px * 1.2, px * .3, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#b8c4bd"; ctx.fillText(`t ${t.toFixed(2)}s`, W / 2 - px * 3.2, px * .6);
+  const x = Math.max(12, W * .03), y = px * 2.4;
+  ctx.fillStyle = "#7e8a84";
+  ctx.fillText("EARTH", x, y);
+  ctx.fillText(`lat ${sign(lat)} lon ${sign(lon)}`, x, y + px * 1.5);
+  ctx.fillText(`letters ${letters}`, x, y + px * 3);
+  ctx.restore();
+  drawCreditLine(t, x, y + px * 4.5, px);
+}
+
+// Animated credit: decodes in from random symbols, then a light band sweeps across the name,
+// with the odd single-character glitch.
+function drawCreditLine(t, x, y, px) {
+  const prefix = "credit ", text = prefix + CFG.CREDIT, start = 1.35;
+  ctx.save();
+  ctx.font = `${px}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "top";
+  const adv = ctx.measureText("M").width, tick = Math.floor(t * 12);
+  const band = ((t - start) % 3.2) / 1.6 * (text.length + 8) - 4; // sweep position (in chars)
+  for (let i = 0; i < text.length; i++) {
+    const appear = start + i * .025, solid = start + .2 + i * .045;
+    if (t < appear) break;
+    let g = text[i];
+    const hash = Math.abs(Math.sin(tick * 12.9898 + i * 78.233) * 43758.5453) % 1;
+    if (t < solid || (i >= prefix.length && hash > .992)) g = randomGlitch();
+    if (i >= prefix.length) {
+      const k = Math.max(0, 1 - Math.abs(i - band) / 3);       // 0..1 inside the light band
+      ctx.fillStyle = `rgb(${140 + 115 * k | 0},${215 + 40 * k | 0},${175 + 80 * k | 0})`;
+      ctx.shadowColor = "rgba(150,255,200,.8)"; ctx.shadowBlur = 6 * k;
+    } else { ctx.fillStyle = "#7e8a84"; ctx.shadowBlur = 0; }
+    ctx.fillText(g, x + i * adv, y);
+  }
+  const typing = t < start + .2 + text.length * .045;
+  if (typing && (t * 6) % 1 < .5) { ctx.fillStyle = "#dfffe8"; ctx.fillText("_", x + text.length * adv, y); }
+  ctx.restore();
+}
+
+// Finale overlay: a bright core flashes where everything collapsed, two shockwave rings of
+// characters ripple outwards, then the credit decodes in the centre and glitches away.
+function drawFinale(t) {
+  const T0 = CFG.BLOW_T + 1.45, dt = t - T0;
+  if (dt < -.3 || t > CFG.DURATION - .25) return;
+  const { W, cw, ch, cy, scale, cols, rows } = view;
+  const cx0 = W / 2;
+
+  if (dt < .4) { // core
+    const k = dt < 0 ? (dt + .3) / .3 : 1 - dt / .4, R = k * (dt < 0 ? 2 : 4);
+    const c0 = Math.floor(cx0 / cw), r0 = Math.floor(cy / ch);
+    for (let r = -5; r <= 5; r++) for (let c = -10; c <= 10; c++) {
+      const d = Math.hypot(r, c / 2);
+      if (d > R) continue;
+      const v = clamp(1 - d / (R + .01) * .6) * k;
+      putChar(d < R * .4 ? "@" : d < R * .75 ? "#" : "*", (c0 + c) * cw, (r0 + r) * ch,
+              quantize(.75 * v + .25 * k), quantize(v), quantize(.9 * v + .1));
+    }
+  }
+  const rings = [[0, 1, CFG.WORD], [.14, .78, "*+:."]];
+  for (const [delay, reach, chars] of rings) {
+    const d = (dt - delay) / 1.05;
+    if (d <= 0 || d >= 1) continue;
+    const R = scale * reach * (.12 + 2.3 * (1 - (1 - d) ** 3)), a = (1 - d) ** 1.4;
+    const n = Math.ceil(TAU * R / cw);
+    for (let i = 0; i < n; i++) {
+      const th = i / n * TAU, col = Math.floor((cx0 + R * Math.cos(th)) / cw);
+      const row = Math.floor((cy + R * .9 * Math.sin(th)) / ch);
+      if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+      putChar(chars[i % chars.length], col * cw, row * ch, quantize(.55 * a), quantize(a), quantize(.85 * a));
+    }
+  }
+  drawSignoff(t, T0 + .25);
+}
+
+function drawSignoff(t, s0) {
+  const s1 = CFG.DURATION - .3, text = "credit " + CFG.CREDIT;
+  if (t < s0 || t > s1) return;
+  const size = Math.max(14, Math.round(view.scale * .11));
+  ctx.save();
+  ctx.font = `bold ${size}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "middle";
+  const adv = ctx.measureText("M").width, x0 = view.W / 2 - adv * text.length / 2;
+  const out = smoothstep(s1 - .25, s1, t);                    // glitch-out at the end
+  for (let i = 0; i < text.length; i++) {
+    const solid = s0 + .1 + i * .035 + .2 * Math.abs(Math.sin(i * 91.7));
+    let g = text[i];
+    if (t < s0 + i * .015) continue;
+    if (t < solid || Math.random() < out * .8) g = randomGlitch();
+    if (Math.random() < out) continue;
+    const name = i >= 7, v = 1 - out * .6;
+    ctx.fillStyle = name ? `rgba(180,255,215,${v})` : `rgba(140,160,150,${v})`;
+    ctx.shadowColor = "rgba(120,255,190,.9)"; ctx.shadowBlur = name ? 9 : 0;
+    ctx.fillText(g, x0 + i * adv, view.cy);
+  }
+  ctx.restore();
+}
+
+// Soft glow: re-draw the frame at 1/5 and 1/18 size and add it back with "lighter".
+function drawBloom() {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const layer of [bloomSmall, bloomTiny]) {
+    const g = layer.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.clearRect(0, 0, layer.width, layer.height);
+    g.drawImage(canvas, 0, 0, layer.width, layer.height);
+    ctx.drawImage(layer, 0, 0, view.W, view.H);
+  }
+  ctx.restore();
+}
+
+/* ==========================================================================
+   8. CODE WINDOW: source view, syntax colours, auto-scroll
+   ========================================================================== */
+const codeBody = document.getElementById("codebody");
+const codeLines = document.getElementById("codelines");
+const lnStat = document.getElementById("lnstat");
+
+const KEYWORDS = new Set(("const let var function return if else for while do of in new typeof instanceof " +
+  "class extends break continue switch case default try catch finally throw this true false null " +
+  "undefined async await yield").split(" "));
+const BUILTINS = new Set(("Math Number String Array Object JSON Float32Array Int32Array Int8Array Uint8Array " +
+  "Infinity NaN Set Map document window performance console requestAnimationFrame addEventListener " +
+  "getSelection").split(" "));
+// groups: 1 comment, 2 string, 3 number, 4 identifier  (\x60 = backtick)
+const TOKEN_RE = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\x60(?:\\.|[^\x60\\])*\x60)|(0x[0-9a-fA-F]+|\d*\.?\d+(?:e[+-]?\d+)?)|([A-Za-z_$][\w$]*)/g;
+
+const escapeHtml = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Turn source text into an array of highlighted HTML lines (tokens may span lines, e.g. block comments).
+function highlight(src) {
+  const lines = [""];
+  const push = (text, cls) => text.split("\n").forEach((part, i) => {
+    if (i) lines.push("");
+    if (part) lines[lines.length - 1] += cls ? `<span class="${cls}">${escapeHtml(part)}</span>` : escapeHtml(part);
+  });
+  let last = 0, m;
+  TOKEN_RE.lastIndex = 0;
+  while ((m = TOKEN_RE.exec(src))) {
+    push(src.slice(last, m.index));
+    let cls = "";
+    if (m[1]) cls = "c";
+    else if (m[2]) cls = "s";
+    else if (m[3]) cls = "n";
+    else {
+      const w = m[4], after = src.slice(TOKEN_RE.lastIndex, TOKEN_RE.lastIndex + 4);
+      cls = KEYWORDS.has(w) ? "k" : BUILTINS.has(w) ? "b" : /^\s*\(/.test(after) ? "f"
+          : /^[A-Z][A-Z0-9_]+$/.test(w) ? "u" : "";
+    }
+    push(m[0], cls);
+    last = TOKEN_RE.lastIndex;
+  }
+  push(src.slice(last));
+  return lines;
+}
+
+const SOURCE = document.querySelector("script").textContent.replace(/^\n+/, "").replace(/\s+$/, "");
+const HTML_LINES = highlight(SOURCE);
+codeLines.innerHTML = HTML_LINES.map((h, i) =>
+  `<div class="l"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("");
+
+// Auto-scroll: slow and smooth, pauses while the user scrolls, hovers, or selects text, then resumes.
+const SCROLL = { speed: 22, idleMs: 2500, endPauseMs: 1600, startLine: 300 };
+let autoY = 0, lastTick = null, userUntil = 0, hovering = false, endSince = 0, fading = false;
+
+const markUser = () => { userUntil = performance.now() + SCROLL.idleMs; };
+["wheel", "touchstart", "pointerdown", "keydown"].forEach(ev =>
+  codeBody.addEventListener(ev, markUser, { passive: true }));
+codeBody.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hovering = true; });
+codeBody.addEventListener("pointerleave", () => { hovering = false; });
+codeBody.addEventListener("scroll", () => {
+  if (Math.abs(codeBody.scrollTop - autoY) > 2) { autoY = codeBody.scrollTop; markUser(); } // manual scroll
+  updateLineStatus();
+}, { passive: true });
+
+function updateLineStatus() {
+  const first = codeLines.firstElementChild, lh = first ? first.getBoundingClientRect().height || 1 : 1;
+  lnStat.textContent = `Ln ${Math.floor(codeBody.scrollTop / lh + .01) + 1} / ${HTML_LINES.length}`;
+}
+
+// Scroll offset that puts line n at the top of the window.
+function lineOffset(n) {
+  const el = codeLines.children[Math.min(n, HTML_LINES.length) - 1];
+  return el ? el.getBoundingClientRect().top - codeLines.getBoundingClientRect().top : 0;
+}
+
+function rewindCode() { // fade out, jump back to the start line, fade in
+  fading = true;
+  codeLines.classList.add("fade");
+  setTimeout(() => {
+    autoY = lineOffset(SCROLL.startLine); codeBody.scrollTop = autoY; endSince = 0;
+    codeLines.classList.remove("fade");
+    setTimeout(() => { fading = false; }, 450);
+  }, 480);
+}
+
+function codeTick(ts) {
+  const dt = lastTick === null ? 0 : Math.min(.1, (ts - lastTick) / 1000);
+  lastTick = ts;
+  const max = codeBody.scrollHeight - codeBody.clientHeight;
+  const sel = getSelection();
+  const selecting = sel && !sel.isCollapsed && codeBody.contains(sel.anchorNode);
+  if (!fading && !hovering && !selecting && performance.now() > userUntil && max > 0) {
+    if (autoY >= max - .5) {
+      if (!endSince) endSince = ts;
+      else if (ts - endSince > SCROLL.endPauseMs) rewindCode();
+    } else {
+      endSince = 0;
+      autoY = Math.min(max, autoY + SCROLL.speed * dt);
+      codeBody.scrollTop = autoY;
+    }
+  }
+  requestAnimationFrame(codeTick);
+}
+
+/* ==========================================================================
+   9. MAIN LOOP AND EVENTS
+   ========================================================================== */
+function drawFrame(t) {
+  renderScene(t);
+  fillHoles();
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.W, view.H);
+  const letters = drawAscii(t);
+  drawFinale(t);
+  drawIntro(t);
+  drawHud(t, letters);
+  drawBloom();
+}
+
+let startTime = performance.now(), lastT = 0;
+function loop(ts) {
+  const t = ((ts - startTime) / 1000) % CFG.DURATION;
+  if (t < lastT) buf.firstOn.fill(Infinity); // new loop: let the glitch play again
+  lastT = t;
+  drawFrame(t);
+  requestAnimationFrame(loop);
+}
+
+const restart = () => { startTime = performance.now(); };
+const inCodeWindow = el => !!(el && el.closest && el.closest("#codewin"));
+
+// Replay only on clicks in the empty space around the window. A press that starts inside the
+// window (e.g. selecting text and releasing outside) never counts as a replay click.
+let pressStartedInWindow = false;
+addEventListener("pointerdown", e => { pressStartedInWindow = inCodeWindow(e.target); });
+addEventListener("click", e => {
+  if (pressStartedInWindow || inCodeWindow(e.target)) return;
+  restart();
+});
+addEventListener("keydown", e => {
+  if (e.code !== "Space" || inCodeWindow(e.target)) return; // Space inside the window scrolls the code
+  e.preventDefault(); restart();
+});
+addEventListener("resize", resize);
+
+resize();
+autoY = lineOffset(SCROLL.startLine); codeBody.scrollTop = autoY;
+updateLineStatus();
+requestAnimationFrame(loop);
+requestAnimationFrame(codeTick);
+</script>
+</body>
+</html>

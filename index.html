@@ -828,6 +828,62 @@
   body:not(.in) > :not(#enter)::before, body:not(.in) > :not(#enter)::after,
   body:not(.in) > :not(#enter) *::before, body:not(.in) > :not(#enter) *::after,
   html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after { animation-play-state: paused !important; }
+
+  /* ====== MY WORK ====== */
+  .work { grid-column: 1 / -1; grid-row: 5; }
+  .foot { grid-row: 6; }
+  @media (max-width: 900px) { .work, .foot { grid-column: 1 / -1; grid-row: auto; } }
+  .work-list { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .work-list { grid-template-columns: minmax(0, 1fr); } }
+  .proj { appearance: none; -webkit-appearance: none; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: 16px; width: 100%; min-width: 0; padding: 12px; border-radius: 14px;
+    background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
+    transition: border-color .25s, background .25s; position: relative; overflow: hidden; }
+  .proj:hover, .proj:focus-visible { border-color: var(--accent); background: rgba(227,23,62,.07); }
+  .proj:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .proj .pv { position: relative; flex: none; width: 168px; height: 104px; border-radius: 10px; overflow: hidden;
+    background: #000; border: 1px solid rgba(255,255,255,.08); transition: border-color .3s, box-shadow .3s; }
+  .proj:hover .pv { border-color: rgba(227,23,62,.6); box-shadow: 0 0 22px rgba(227,23,62,.25); }
+  .proj .pv canvas { display: block; width: 100%; height: 100%; }
+  .proj .pv .run { position: absolute; left: 6px; bottom: 5px; font-family: "Silkscreen", monospace; font-size: 8px; letter-spacing: .2em;
+    color: #fff; background: rgba(227,23,62,.85); padding: 2px 5px; border-radius: 4px; }
+  .proj .meta { flex: 1; min-width: 0; display: block; }
+  .proj .t1, .proj .t2 { display: block; }
+  .proj .t1 { font-size: clamp(13px, 1.7vw, 16px); letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proj .t2 { margin-top: 4px; color: var(--muted); font-size: 11px; letter-spacing: .12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proj .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .proj .tags span { font-size: 9px; letter-spacing: .18em; padding: 3px 7px; border-radius: 999px; color: #9a9aa6; border: 1px solid rgba(255,255,255,.1); }
+  .proj .go { flex: none; align-self: center; font-family: "Silkscreen", monospace; font-size: 10px; letter-spacing: .2em; color: var(--accent); transition: transform .25s; }
+  .proj:hover .go { transform: translateX(4px); }
+  .proj.soon { cursor: default; border-style: dashed; color: var(--muted); }
+  .proj.soon:hover { border-color: rgba(255,255,255,.14); background: rgba(255,255,255,.03); }
+  .proj.soon .pv { display: grid; place-items: center; font-family: "Silkscreen", monospace; font-size: 20px; color: var(--dim); }
+  @media (max-width: 480px) { .proj .pv { width: 112px; height: 80px; } .proj .go { display: none; } }
+
+  /* run window */
+  #work-modal { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: clamp(8px, 3vw, 32px);
+    background: rgba(4,4,6,.74); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+  #work-modal.open { opacity: 1; visibility: visible; }
+  .wm-win { width: min(1200px, 100%); height: min(880px, 100%); display: flex; flex-direction: column; background: #000;
+    border: 1px solid rgba(255,255,255,.1); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 30px 90px rgba(0,0,0,.85), 0 0 0 1px rgba(227,23,62,.18), 0 0 60px rgba(227,23,62,.12);
+    transform: translateY(18px) scale(.97); transition: transform .4s cubic-bezier(.2,.8,.2,1); }
+  #work-modal.open .wm-win { transform: none; }
+  .wm-bar { flex: none; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px;
+    background: #0c0c0e; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 11px; letter-spacing: .14em; color: #9a9aa6; }
+  .wm-bar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--online); box-shadow: 0 0 8px var(--online); flex: none; animation: blink 1.4s steps(1) infinite; }
+  .wm-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wm-title b { color: var(--text); font-weight: 400; }
+  .wm-btn { appearance: none; font: inherit; font-size: 10px; letter-spacing: .2em; color: #9a9aa6; text-decoration: none; cursor: pointer;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 6px 10px; flex: none; transition: color .2s, border-color .2s; }
+  .wm-btn:hover, .wm-btn:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+  .wm-frame { position: relative; flex: 1; background: #000; }
+  .wm-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .wm-load { position: absolute; inset: 0; display: grid; place-items: center; font-family: "Silkscreen", monospace; font-size: 10px;
+    letter-spacing: .35em; color: var(--muted); pointer-events: none; transition: opacity .3s; }
+  .wm-load.done { opacity: 0; }
+  @media (max-width: 600px) { .wm-open-txt { display: none; } #work-modal { padding: 0; } .wm-win { border-radius: 0; height: 100%; } }
 </style>
 </head>
 <body>
@@ -954,11 +1010,45 @@
       </div>
     </div>
 
+    <section class="tile work rv" style="--d:1.0s" aria-label="My work">
+      <div class="label">My Work <span class="r">click to run</span></div>
+      <div class="work-list">
+        <button type="button" class="proj" id="proj-earth" data-src="earth.html" data-title="ascii_earth_3d.html">
+          <span class="pv"><canvas id="pv-earth" aria-hidden="true"></canvas><span class="run">&#9654; RUN</span></span>
+          <span class="meta">
+            <span class="t1">ASCII EARTH 3D</span>
+            <span class="t2">a 3D earth drawn in text &middot; live source view</span>
+            <span class="tags"><span>javascript</span><span>canvas</span><span>3d</span></span>
+          </span>
+          <span class="go">&rarr;</span>
+        </button>
+        <div class="proj soon" aria-hidden="true">
+          <span class="pv">+</span>
+          <span class="meta"><span class="t1">NEXT PROJECT</span><span class="t2">coming soon</span></span>
+        </div>
+      </div>
+    </section>
+
     <footer class="tile foot rv" style="--d:1.2s">
       <span>IMPANNENG.XYZ</span>
       <span id="uptime">UP 00:00:00</span>
       <span class="live">LIVE</span>
     </footer>
+  </div>
+</div>
+
+<div id="work-modal" role="dialog" aria-modal="true" aria-labelledby="wm-title" aria-hidden="true">
+  <div class="wm-win">
+    <div class="wm-bar">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="wm-title" id="wm-title">running <b id="wm-name">project</b></span>
+      <a class="wm-btn" id="wm-open" href="#" target="_blank" rel="noopener">&#8599;<span class="wm-open-txt"> NEW TAB</span></a>
+      <button type="button" class="wm-btn" id="wm-close" aria-label="Close">&#10005; ESC</button>
+    </div>
+    <div class="wm-frame">
+      <iframe id="wm-frame" title="Project preview" allow="fullscreen"></iframe>
+      <div class="wm-load" id="wm-load">BOOTING EARTH&hellip;</div>
+    </div>
   </div>
 </div>
 
@@ -2032,6 +2122,107 @@
   document.querySelector(".logo").addEventListener("dblclick", e => { e.preventDefault(); if (entered) SWARM.run(); });
 
   enter.focus();
+</script>
+
+<script>
+  /* ====== MY WORK: live preview thumbnail + run window ====== */
+  (() => {
+    const modal = document.getElementById("work-modal"), frame = document.getElementById("wm-frame");
+    const load = document.getElementById("wm-load"), nameEl = document.getElementById("wm-name");
+    const openLink = document.getElementById("wm-open"), closeBtn = document.getElementById("wm-close");
+    let lastFocus = null;
+
+    function openWork(src, title) {
+      lastFocus = document.activeElement;
+      nameEl.textContent = title; openLink.href = src;
+      load.classList.remove("done");
+      frame.src = src;
+      modal.classList.add("open"); modal.setAttribute("aria-hidden", "false");
+      document.documentElement.style.overflow = "hidden";
+      closeBtn.focus();
+    }
+    function closeWork() {
+      if (!modal.classList.contains("open")) return;
+      modal.classList.remove("open"); modal.setAttribute("aria-hidden", "true");
+      document.documentElement.style.overflow = "";
+      setTimeout(() => { if (!modal.classList.contains("open")) frame.src = "about:blank"; }, 350);  // stop the animation (CPU) once hidden
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    frame.addEventListener("load", () => {
+      if (!modal.classList.contains("open")) return;
+      load.classList.add("done");
+      try {   // same-origin only (works when hosted; ignored on file://): Esc inside the project closes the window too
+        frame.contentWindow.focus();
+        frame.contentDocument.addEventListener("keydown", e => { if (e.key === "Escape") closeWork(); });
+      } catch (e) {}
+    });
+
+    document.querySelectorAll(".proj[data-src]").forEach(btn =>
+      btn.addEventListener("click", () => openWork(btn.dataset.src, btn.dataset.title || btn.dataset.src)));
+    closeBtn.addEventListener("click", closeWork);
+    modal.addEventListener("click", e => { if (e.target === modal) closeWork(); });   // click the dark backdrop
+    // capture phase so the page's own "any key" handlers never see keys meant for the window
+    addEventListener("keydown", e => {
+      if (!modal.classList.contains("open")) return;
+      if (e.key === "Escape") { e.preventDefault(); closeWork(); }
+      e.stopPropagation();
+      if (e.key === "Tab") { e.preventDefault(); (document.activeElement === closeBtn ? openLink : closeBtn).focus(); }
+    }, true);
+
+    // tiny rotating ASCII globe for the card thumbnail
+    const cv = document.getElementById("pv-earth"), g = cv.getContext("2d");
+    const SEA = ".:;rxv", WORD = "EARTH";
+    let W = 0, H = 0, raf = 0, visible = true, last = 0;
+    function size() {
+      const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+      W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+      g.setTransform(d, 0, 0, d, 0, 0);
+    }
+    function draw(t) {
+      if (!W) size();
+      g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+      const fs = 6, cw = fs * .62, chh = fs * 1.02, R = H * .4, cx = W / 2, cy = H / 2;
+      const grad = g.createRadialGradient(cx, cy, R * .9, cx, cy, R * 1.35);
+      grad.addColorStop(0, "rgba(227,23,62,.22)"); grad.addColorStop(1, "rgba(227,23,62,0)");
+      g.fillStyle = grad; g.fillRect(0, 0, W, H);
+      g.font = `600 ${fs}px "JetBrains Mono", monospace`; g.textBaseline = "middle"; g.textAlign = "center";
+      const rot = t * .00055;
+      for (let y0 = chh / 2; y0 < H; y0 += chh) for (let x0 = cw / 2; x0 < W; x0 += cw) {
+        const x = (x0 - cx) / R, y = (y0 - cy) / R, d2 = x * x + y * y;
+        if (d2 > 1) {   // a few stars
+          const h = Math.abs(Math.sin(x0 * 12.99 + y0 * 78.23) * 43758.5) % 1;
+          if (h > .985) { g.fillStyle = `rgba(200,200,215,${.25 + .5 * Math.abs(Math.sin(t * .002 + h * 40))})`; g.fillText(".", x0, y0); }
+          continue;
+        }
+        const z = Math.sqrt(1 - d2), lon = Math.atan2(x, z) + rot, lat = Math.asin(-y);
+        const land = Math.sin(3 * lon) * Math.cos(2 * lat) + .55 * Math.sin(5 * lon + 1.3) * Math.sin(3 * lat + .7) + .3 * Math.sin(9 * lon - 2 * lat) > .05;
+        const ice = Math.abs(lat) > 1.2;
+        const lit = Math.max(0, -.55 * x - .35 * y + .75 * z), rim = (1 - z) ** 3 * .6;
+        const v = Math.min(1, .12 + .95 * lit + rim);
+        const col = Math.round(x0 / cw), row = Math.round(y0 / chh);
+        const ch = land || ice ? (v > .22 ? WORD[(col + row * 3) % 5] : ".") : SEA[Math.min(SEA.length - 1, v * 1.4 * SEA.length | 0)];
+        g.fillStyle = ice ? `rgb(${230 * v | 0},${235 * v | 0},${245 * v | 0})`
+                    : land ? `rgb(${(40 + 150 * v) | 0},${(90 + 140 * v) | 0},${(40 + 60 * v) | 0})`
+                    : `rgb(${(15 + 60 * v) | 0},${(45 + 110 * v) | 0},${(110 + 145 * v) | 0})`;
+        g.fillText(ch, x0, y0);
+      }
+    }
+    const still = () => document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function tick(t) {
+      raf = 0;
+      if (!visible || document.hidden || modal.classList.contains("open")) return;
+      if (t - last > 40) { last = t; draw(t); }   // ~25 fps is plenty for a thumbnail
+      if (!still()) raf = requestAnimationFrame(tick);
+    }
+    const wake = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    if ("IntersectionObserver" in window)
+      new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; wake(); }).observe(cv);
+    document.addEventListener("visibilitychange", wake);
+    modal.addEventListener("transitionend", wake);
+    addEventListener("resize", () => { W = 0; draw(performance.now()); }, { passive: true });
+    document.getElementById("lite-toggle").addEventListener("click", () => setTimeout(wake, 0));
+    draw(0); wake();
+  })();
 </script>
 </body>
 </html>
