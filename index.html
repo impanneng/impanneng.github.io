@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>impanneng</title>
+<script>
+  // Lite mode: auto on for weak devices / reduced-motion, or force it with ?lite in the URL
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+    const lite = q.has("lite") || (weak && !q.has("full")) || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (lite) document.documentElement.classList.add("lite");
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=JetBrains+Mono:wght@300;400;600&display=swap" rel="stylesheet">
@@ -233,8 +242,6 @@
     animation: blink 1.4s steps(1) infinite;
   }
 
-  .reveal { opacity: 0; transform: translateY(12px); animation: up .6s ease forwards; }
-  @keyframes up { to { opacity: 1; transform: none; } }
 
   @media (max-width: 680px) {
     .grid-2 { grid-template-columns: 1fr; }
@@ -321,15 +328,15 @@
   .card::before {
     content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
     background: radial-gradient(320px circle at var(--mx, 50%) var(--my, -20%), rgba(227,23,62,.09), transparent 60%);
-    transition: background .1s;
+    
   }
   .card::after {
-    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; z-index: 2;
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: 0; z-index: 2; will-change: transform;
     pointer-events: none;
     background: linear-gradient(105deg, transparent, rgba(255,255,255,.06), transparent);
     animation: sweep 6s ease-in-out infinite;
   }
-  @keyframes sweep { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+  @keyframes sweep { 0%, 70% { transform: translateX(-150%); } 100% { transform: translateX(325%); } }
 
   .frame { animation: spin 5s linear infinite, float 6s ease-in-out infinite; }
   @keyframes float { 50% { transform: translateY(-4px); } }
@@ -397,8 +404,9 @@
     background-size: 700% 100%;
     -webkit-background-clip: text; background-clip: text;
     color: transparent;
-    animation: logoWave 2.2s ease-in-out infinite, logoHue 5s linear infinite;
-    animation-delay: calc(var(--i) * -0.12s), calc(var(--i) * -0.25s);
+    animation: logoWave 2.2s ease-in-out infinite;
+    animation-delay: calc(var(--i) * -0.12s);
+    background-position: calc(var(--i) * 60%) 0;
   }
   @keyframes logoWave {
     0%, 100% { transform: translateY(0) scale(1); }
@@ -406,7 +414,7 @@
     50% { transform: translateY(0) scale(1); }
   }
   @keyframes logoHue { to { background-position: 700% 0; } }
-  .logo:hover span { animation-duration: .9s, 2s; }
+  .logo:hover span { animation-duration: .9s; }
 
   /* ====== Prismatic particles ====== */
   #prism { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1;
@@ -428,12 +436,74 @@
   @keyframes beamSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
 
   /* click-to-enter screen */
-  #enter { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg);
-    cursor: pointer; transition: opacity .7s, visibility .7s; }
-  #enter.hide { opacity: 0; visibility: hidden; }
-  #enter span { font-family: "Silkscreen", monospace; font-size: clamp(14px, 3vw, 20px); letter-spacing: .3em;
-    color: var(--muted); animation: blink 1.6s steps(1) infinite; }
-  body:not(.in) .reveal { animation-play-state: paused; }
+  @property --r { syntax: "<length>"; initial-value: 0px; inherits: false; }
+  #enter { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden;
+    background: var(--bg); cursor: pointer; }
+  #enter > .en-grid, #enter > .en-glow, #enter > .en-fx { position: absolute; inset: 0; pointer-events: none; }
+  .en-grid { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 48px 48px; opacity: .35;
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 10%, transparent 70%);
+    mask-image: radial-gradient(ellipse at center, #000 10%, transparent 70%); }
+  .en-glow { background: radial-gradient(420px circle at var(--x, 50%) var(--y, 50%), rgba(227,23,62,.18), transparent 65%); }
+  .en-fx { background: repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.75) 100%); }
+  .en-c { position: absolute; width: 22px; height: 22px; border: 2px solid var(--accent); opacity: .65; }
+  .en-c.tl { top: 20px; left: 20px; border-right: 0; border-bottom: 0; }
+  .en-c.tr { top: 20px; right: 20px; border-left: 0; border-bottom: 0; }
+  .en-c.bl { bottom: 20px; left: 20px; border-right: 0; border-top: 0; }
+  .en-c.br { bottom: 20px; right: 20px; border-left: 0; border-top: 0; }
+  .en-box { position: relative; text-align: center; padding: 0 20px; max-width: 100%; }
+  .en-title { position: relative; display: inline-block; font-family: "Silkscreen", monospace; font-weight: 700;
+    font-size: clamp(26px, 8vw, 72px); letter-spacing: .08em; color: var(--text); min-height: 1.2em;
+    text-shadow: 0 0 28px rgba(227,23,62,.45); }
+  .en-title::before, .en-title::after { content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%;
+    clip-path: inset(0 0 100% 0); text-shadow: none; }
+  .en-title::before { color: var(--accent); animation: glA 3.2s steps(1) infinite; }
+  .en-title::after { color: #ff8a9a; animation: glB 3.2s steps(1) infinite; }
+  @keyframes glA { 0%, 88%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
+    89% { clip-path: inset(10% 0 58% 0); transform: translate(-4px, 0); }
+    93% { clip-path: inset(62% 0 8% 0); transform: translate(3px, 0); }
+    96% { clip-path: inset(34% 0 40% 0); transform: translate(-2px, 0); } }
+  @keyframes glB { 0%, 90%, 100% { clip-path: inset(0 0 100% 0); transform: none; }
+    91% { clip-path: inset(48% 0 24% 0); transform: translate(4px, 0); }
+    95% { clip-path: inset(5% 0 78% 0); transform: translate(-3px, 0); } }
+  .en-log { width: min(340px, 86vw); min-height: 6.4em; margin: 22px auto 0; text-align: left;
+    font-size: 12px; line-height: 1.6; letter-spacing: .08em; color: var(--muted); }
+  .en-log .ok { color: var(--online); font-weight: 400; }
+  .en-cta { margin-top: 24px; font-family: "Silkscreen", monospace; font-size: clamp(13px, 2.6vw, 17px);
+    letter-spacing: .3em; color: var(--text); opacity: 0; transition: opacity .5s; }
+  .en-cta b { color: var(--accent); font-weight: 400; }
+  #enter.ready .en-cta { opacity: 1; animation: ctaPulse 1.8s ease-in-out infinite; }
+  @keyframes ctaPulse { 50% { opacity: .4; } }
+  .en-foot { position: absolute; left: 52px; right: 52px; bottom: 24px; display: flex; justify-content: space-between;
+    font-size: 10px; letter-spacing: .3em; color: var(--dim); text-transform: uppercase; }
+
+  /* on click: a hole opens from the click point, with a shockwave ring on its edge */
+  #enter.hide { cursor: default; pointer-events: none;
+    -webkit-mask-image: radial-gradient(circle at var(--cx) var(--cy), transparent var(--r), #000 calc(var(--r) + 2px));
+    mask-image: radial-gradient(circle at var(--cx) var(--cy), transparent var(--r), #000 calc(var(--r) + 2px));
+    animation: iris 1s cubic-bezier(.65, 0, .25, 1) forwards; }
+  @keyframes iris { from { --r: 0px; } to { --r: var(--rmax); } }
+  .en-wave { position: fixed; inset: 0; z-index: 101; pointer-events: none;
+    background: radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--r) - 70px),
+      rgba(227,23,62,.3) calc(var(--r) - 2px), #ff5a6e var(--r), transparent calc(var(--r) + 3px));
+    animation: iris 1s cubic-bezier(.65, 0, .25, 1) forwards; }
+  .lite .en-title::before, .lite .en-title::after, .lite .en-wave { display: none; }
+  .lite #enter.hide { animation: none; -webkit-mask-image: none; mask-image: none; opacity: 0; transition: opacity .4s; }
+
+  /* after click: every piece slides in from its own side and locks into place */
+  .fly { --dx: 0px; --dy: 0px;
+    animation: assemble .95s cubic-bezier(.22, 1, .36, 1) var(--d, 0s) backwards; }
+  .fly.t { --dy: -56px; }   /* from top */
+  .fly.b { --dy: 56px; }    /* from bottom */
+  .fly.l { --dx: -72px; }   /* from left */
+  .fly.r { --dx: 72px; }    /* from right */
+  @keyframes assemble { from { opacity: 0; transform: translate3d(var(--dx), var(--dy), 0) scale(.97); } }
+  body:not(.in) .fly { animation-play-state: paused; }
+  /* the glowing border fades in once the pieces have landed */
+  .ring { opacity: 0; transition: opacity .9s ease .8s; }
+  body.in .ring { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .fly { --dx: 0px !important; --dy: 0px !important; } }
 
   /* music player */
   .info { flex: 1; }
@@ -454,6 +524,22 @@
   .pbar i { display: block; height: 100%; width: 0; background: var(--accent); }
   #vol { width: 70px; height: 10px; accent-color: var(--accent); letter-spacing: 0; }
 
+  /* performance overrides */
+  .frame { background: none; animation: float 6s ease-in-out infinite; }
+  .ring { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+  .ring i { position: absolute; left: 50%; top: 50%; width: var(--d, 900px); height: var(--d, 900px);
+    margin: calc(var(--d, 900px) / -2) 0 0 calc(var(--d, 900px) / -2); will-change: transform; }
+  .ring .a { background: conic-gradient(var(--accent), var(--accent-2), #ff4d4d, #3a0008, var(--accent));
+    animation: ringspin 5s linear infinite reverse; }
+  .ring .b { background: conic-gradient(transparent 0 72%, rgba(255,255,255,.95) 84%, var(--accent) 88%, transparent 92%);
+    animation: ringspin 5s linear infinite; }
+  @keyframes ringspin { to { transform: rotate(360deg); } }
+
+  /* lite mode: switch off the heaviest effects */
+  .lite .beams, .lite #prism, .lite .scan, .lite .frame::before, .lite .card::after { display: none; }
+  .lite .stars span, .lite .logo span, .lite .corner { animation: none; }
+  .lite .logo span { transform: none; }
+
   @media (prefers-reduced-motion: reduce) {
     .frame, .frame::before, .corner, .card::after, .beams { animation: none; }
   }
@@ -464,22 +550,32 @@
 <canvas id="prism"></canvas>
 <div class="stars" id="stars"></div>
 <div class="scan"></div>
-<div id="enter" role="button" tabindex="0"><span>click to enter</span></div>
+<div id="enter" role="button" tabindex="0" aria-label="Click to enter">
+  <div class="en-grid"></div><div class="en-glow"></div><div class="en-fx"></div>
+  <i class="en-c tl"></i><i class="en-c tr"></i><i class="en-c bl"></i><i class="en-c br"></i>
+  <div class="en-box">
+    <div class="en-title" id="en-title"></div>
+    <div class="en-log" id="en-log"></div>
+    <div class="en-cta"><b>[</b> click to enter <b>]</b></div>
+  </div>
+  <div class="en-foot"><span id="en-clock"></span><span>press any key</span></div>
+</div>
 
-<div class="logo">IMPANNENG.XYZ</div>
+<div class="logo fly t" style="--d:.1s">IMPANNENG.XYZ</div>
 
 <div class="frame">
+  <div class="ring"><i class="a"></i><i class="b"></i></div>
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner br"></span><span class="corner bl"></span>
   <div class="card">
-    <header class="reveal">
+    <header class="fly t" style="--d:.2s">
       <h1>fim<span class="cursor"></span></h1>
       <div class="bio">hi everyone my g</div>
     </header>
 
     <main>
-      <div class="grid-2 section reveal" style="animation-delay:.1s">
+      <div class="grid-2 section">
         
-        <div>
+        <div class="fly l" style="--d:.3s">
           <div class="label">Listening <a id="m-link" href="#" target="_blank" rel="noopener" hidden>spotify →</a><input type="range" id="vol" min="0" max="1" step="0.01" value="0.4" aria-label="Volume"></div>
           <div class="box player paused" id="player" role="button" tabindex="0" aria-label="Play or pause music">
             <div class="thumb"><img id="m-art" alt="" hidden><div class="bars"><i></i><i></i><i></i><i></i></div></div>
@@ -493,7 +589,7 @@
           <div id="embed" hidden></div>
         </div>
 
-        <div>
+        <div class="fly r" style="--d:.3s">
           <div class="label">Timezone <span class="r">bangkok</span></div>
           <div class="box">
             <div class="thumb">
@@ -509,7 +605,7 @@
       </div>
 
       <!-- Discord -->
-      <div class="section reveal" style="animation-delay:.2s">
+      <div class="section fly l" style="--d:.45s">
         <div class="label">Discord <a href="#" id="dc-link" target="_blank">discord →</a></div>
         <div class="box discord" id="dc-box">
           <div class="thumb" id="dc-avatar">
@@ -525,7 +621,7 @@
       </div>
 
       <!-- Activity -->
-      <div class="section reveal" style="animation-delay:.3s">
+      <div class="section fly r" style="--d:.55s">
         <div class="label">Activity</div>
         <div class="box">
           <div class="thumb"><span class="avatar-ph" style="color:var(--accent-2)">&lt;/&gt;</span></div>
@@ -538,18 +634,18 @@
       </div>
 
       <!-- Links -->
-      <div class="section reveal" style="animation-delay:.4s">
-        <div class="label">Links</div>
+      <div class="section">
+        <div class="label fly b" style="--d:.65s">Links</div>
         <div class="links">
-          <a class="link" href="https://www.instagram.com/impanneng" target="_blank">
+          <a class="link fly b" style="--d:0.72s" href="https://www.instagram.com/impanneng" target="_blank">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
             instagram <span class="handle">@impanneng</span><span class="arrow">→</span>
           </a>
-          <a class="link" href="https://github.com/impanneng" target="_blank">
+          <a class="link fly b" style="--d:0.82s" href="https://github.com/impanneng" target="_blank">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg>
             github <span class="handle">/impanneng</span><span class="arrow">→</span>
           </a>
-          <a class="link" href="https://youtube.com/@reflexxnxx" target="_blank">
+          <a class="link fly b" style="--d:0.92s" href="https://youtube.com/@reflexxnxx" target="_blank">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.5 12z"/></svg>
             youtube <span class="handle">@reflexxnxx</span><span class="arrow">→</span>
           </a>
@@ -557,7 +653,7 @@
       </div>
     </main>
 
-    <footer>
+    <footer class="fly b" style="--d:1.05s">
       <span>IMPANNENG.XYZ</span>
       <span id="uptime">UP 00:00:00</span>
       <span class="live">LIVE</span>
@@ -575,7 +671,7 @@
     bio: "hi everyone my g",
     discordId: "1440347042605039790",
     timezone: "Asia/Bangkok",
-    music: { src: "", title: "Song title", artist: "Artist" }
+    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert" }
   };
   const DISCORD_ID = CONFIG.discordId;
   const TIMEZONE = CONFIG.timezone;
@@ -584,7 +680,7 @@
   const fmt = s => `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`;
 
   const stars = document.getElementById("stars");
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 24; i++) {
     const s = document.createElement("span");
     s.style.left = Math.random()*100 + "%";
     s.style.top = Math.random()*100 + "%";
@@ -603,6 +699,7 @@
 
   // ====== Prismatic particles ======
   (() => {
+    if (document.documentElement.classList.contains("lite")) return;
     const cv = document.getElementById("prism"), ctx = cv.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let W, H, dpr, parts = [], mx = 0, my = 0;
@@ -623,13 +720,13 @@
     function resize() {
       const newW = cv.clientWidth, newH = cv.clientHeight;
       if (newW === W && newH === H) return;
-      dpr = Math.min(devicePixelRatio || 1, 1.5);
+      dpr = 1;
       W = newW; H = newH;
       cv.width = W * dpr; cv.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (W !== lastW) {
         lastW = W;
-        const n = Math.min(60, Math.round(W * H / 16000));
+        const n = Math.min(28, Math.round(W * H / 40000));
         parts = Array.from({ length: n }, make);
       }
     }
@@ -641,10 +738,7 @@
 
     function shard(p, a) {
       const s = p.size;
-      const g = ctx.createLinearGradient(-s, -s, s, s);
-      g.addColorStop(0, `hsla(${p.hue},95%,58%,${a})`);
-      g.addColorStop(.5, `hsla(${p.hue + 15},100%,65%,${a * .5})`);
-      g.addColorStop(1, `hsla(${p.hue - 20},90%,45%,${a})`);
+      const g = `hsla(${p.hue},95%,58%,${a})`;
       ctx.beginPath();
       ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * .75, 0); ctx.lineTo(0, s * 1.3); ctx.lineTo(-s * .75, 0); ctx.closePath();
       ctx.fillStyle = `hsla(${p.hue},100%,70%,${a * .2})`; ctx.fill();
@@ -669,7 +763,8 @@
     let t = 0, last = 0;
     function frame(now = 0) {
       if (!still) requestAnimationFrame(frame);
-      if (now - last < 24) return;
+      if (!document.body.classList.contains("in")) return;
+      if (now - last < 33) return;
       last = now;
       t += 1.5;
       ctx.clearRect(0, 0, W, H);
@@ -699,15 +794,20 @@
     card.style.setProperty("--mx", (x - r.left) + "px");
     card.style.setProperty("--my", (y - r.top) + "px");
   };
-  card.addEventListener("pointermove", e => moveLight(e.clientX, e.clientY));
+  let lx = 0, ly = 0, lq = false;
+  card.addEventListener("pointermove", e => {
+    lx = e.clientX; ly = e.clientY;
+    if (!lq) { lq = true; requestAnimationFrame(() => { lq = false; moveLight(lx, ly); }); }
+  });
 
   const start = Date.now();
+  const dtf = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit",
+    weekday: "short", day: "numeric", month: "short", hourCycle: "h23"
+  });
   function tick() {
     const now = new Date();
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
-      timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit",
-      weekday: "short", day: "numeric", month: "short", hourCycle: "h23"
-    }).formatToParts(now).map(p => [p.type, p.value]));
+    const parts = Object.fromEntries(dtf.formatToParts(now).map(p => [p.type, p.value]));
     const h = +parts.hour, m = +parts.minute, s = +parts.second;
     document.getElementById("time").textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
     document.getElementById("date").textContent = `${parts.weekday} ${parts.day} ${parts.month} · ICT`;
@@ -715,11 +815,14 @@
     document.getElementById("mm").style.transform = `rotate(${m*6}deg)`;
     document.getElementById("ss").style.transform = `rotate(${s*6}deg)`;
 
-    const local = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    const tzNow = new Date(now.toLocaleString("en-US", { timeZone: TIMEZONE }));
-    const offset = Math.round((new Date(now.toLocaleString("en-US")) - tzNow) / 3600000);
-    document.getElementById("yourtime").textContent =
-      `your time: ${local} (${offset >= 0 ? "+" : ""}${offset}h)`;
+    if (s === 0 || !tick.y) {
+      tick.y = true;
+      const local = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const tzNow = new Date(now.toLocaleString("en-US", { timeZone: TIMEZONE }));
+      const offset = Math.round((new Date(now.toLocaleString("en-US")) - tzNow) / 3600000);
+      document.getElementById("yourtime").textContent =
+        `your time: ${local} (${offset >= 0 ? "+" : ""}${offset}h)`;
+    }
 
     const up = Math.floor((Date.now() - start) / 1000);
     document.getElementById("uptime").textContent = "UP " + fmt(up);
@@ -792,6 +895,14 @@
   loadDiscord();
   connectLanyard();
   setInterval(() => { if (!wsOpen) loadDiscord(); }, 10000);
+
+  // Size the rotating border so it always covers the frame
+  const frameEl = document.querySelector(".frame"), ringEl = document.querySelector(".ring");
+  const sizeRing = () => {
+    const r = frameEl.getBoundingClientRect();
+    ringEl.style.setProperty("--d", Math.ceil(Math.hypot(r.width, r.height)) + "px");
+  };
+  new ResizeObserver(sizeRing).observe(frameEl); sizeRing();
 
   // Music player
   const $ = id => document.getElementById(id);
@@ -870,15 +981,77 @@
   });
   $("vol").addEventListener("input", e => audio.volume = e.target.value);
 
-  // Click to enter (browsers only allow audio after a click)
-  const enter = $("enter");
-  const go = () => {
+  // Click-to-enter screen (browsers only allow audio after a click)
+  const enter = $("enter"), enTitle = $("en-title"), enLog = $("en-log");
+  let entered = false;
+
+  // Title scrambles through random glyphs, then settles left to right
+  function scramble(el, text, ms) {
+    const GLYPHS = "!<>-_/[]{}=+*^?#01";
+    const t0 = performance.now();
+    (function step(now) {
+      const p = Math.min((now - t0) / ms, 1);
+      const out = [...text].map((c, i) => c === " " || i < p * text.length ? c : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
+      el.textContent = out; el.dataset.text = out;
+      if (p < 1 && !entered) requestAnimationFrame(step);
+      else { el.textContent = text; el.dataset.text = text; }
+    })(t0);
+  }
+  scramble(enTitle, CONFIG.logo, 900);
+
+  // Boot log types out line by line, then the call to action pulses
+  const BOOT = ["booting profile", "linking discord presence", CONFIG.music.src ? "loading audio" : "no audio track set", "ready"];
+  (function nextLine(i = 0) {
+    if (entered) return;
+    if (i >= BOOT.length) { enter.classList.add("ready"); return; }
+    const row = document.createElement("div");
+    enLog.appendChild(row);
+    const txt = "> " + BOOT[i] + (i < BOOT.length - 1 ? " ..." : "");
+    let c = 0;
+    const timer = setInterval(() => {
+      if (entered) return clearInterval(timer);
+      row.textContent = txt.slice(0, ++c);
+      if (c >= txt.length) {
+        clearInterval(timer);
+        if (i < BOOT.length - 1) row.insertAdjacentHTML("beforeend", ' <b class="ok">ok</b>');
+        setTimeout(() => nextLine(i + 1), 160);
+      }
+    }, 18);
+  })();
+
+  // Glow follows the pointer (one update per frame)
+  let ex = 0, ey = 0, eq = false;
+  enter.addEventListener("pointermove", e => {
+    ex = e.clientX; ey = e.clientY;
+    if (!eq) { eq = true; requestAnimationFrame(() => { eq = false; enter.style.setProperty("--x", ex + "px"); enter.style.setProperty("--y", ey + "px"); }); }
+  });
+
+  // Local time in the corner
+  const zone = (TIMEZONE.split("/")[1] || TIMEZONE).replace(/_/g, " ").toLowerCase();
+  const paintClock = () => $("en-clock").textContent = zone + " " + new Date().toLocaleTimeString("en-GB", { timeZone: TIMEZONE });
+  paintClock();
+  const clockTimer = setInterval(paintClock, 1000);
+
+  function go(x = innerWidth / 2, y = innerHeight / 2) {
+    if (entered) return;
+    entered = true;
+    clearInterval(clockTimer);
+    // radius needed to reach the farthest corner from the click point
+    const rmax = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))) + 80;
+    const vars = `--cx:${x}px;--cy:${y}px;--rmax:${rmax}px;`;
+    enter.style.cssText += vars;
+    const wave = document.createElement("div");
+    wave.className = "en-wave"; wave.style.cssText = vars;
+    document.body.appendChild(wave);
     enter.classList.add("hide");
     document.body.classList.add("in");
     if (CONFIG.music.src) audio.play().catch(() => {});
-  };
-  enter.addEventListener("click", go);
-  enter.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") go(); });
+    setTimeout(() => { enter.remove(); wave.remove(); }, 1300);
+  }
+  enter.addEventListener("click", e => go(e.clientX, e.clientY));
+  document.addEventListener("keydown", e => {
+    if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) go();
+  });
   enter.focus();
 </script>
 </body>
