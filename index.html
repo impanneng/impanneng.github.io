@@ -3143,14 +3143,16 @@
       const r = await fetch(CHAT_ENDPOINT, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: messages.slice(-20) }),
+        signal: AbortSignal.timeout ? AbortSignal.timeout(35000) : undefined,
       });
-      const data = await r.json();
-      if (!r.ok || !data.reply) throw new Error(data.error || r.status);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.reply) throw new Error(data.error || ("HTTP " + r.status));
       wait.classList.remove("typing"); wait.textContent = data.reply;
       messages.push({ role: "model", text: data.reply });
     } catch (err) {
       wait.remove(); messages.pop();
-      bubble("err", "ส่งไม่สำเร็จ ลองใหม่อีกครั้งนะ");
+      const why = err && err.name === "TimeoutError" ? "รอนานเกินไป" : (err && err.message) || "";
+      bubble("err", "ส่งไม่สำเร็จ ลองใหม่อีกครั้งนะ" + (why ? "\n(" + why + ")" : ""));
       input.value = text;
       console.warn("chat error", err);
     } finally {
