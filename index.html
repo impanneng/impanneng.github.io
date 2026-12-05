@@ -3128,12 +3128,13 @@
   /* ---------- กรอบคำพูด ---------- */
   #pet .pet-bubble { position: absolute; left: 0; bottom: calc(100% + 4px); width: max-content; min-width: 44px;
     max-width: min(280px, calc(100vw - 28px)); max-height: var(--pet-bmax, 38vh); overflow-y: auto; overscroll-behavior: contain;
-    padding: 9px 12px; border-radius: 14px 14px 14px 3px; color: var(--pet-ink); background: rgba(7,9,20,.95);
-    font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; cursor: pointer;
-    border: 1px solid rgba(255,168,74,.55); box-shadow: 0 0 0 1px rgba(124,92,255,.25), 0 10px 28px rgba(2,3,10,.7), 0 0 18px rgba(124,92,255,.28);
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent;
+    padding: 11px 14px; border-radius: 16px; color: #e9e5f7; background: #171a33;      /* ม่วงน้ำเงินเข้มนุ่มๆ ไม่ดำสนิท ตัวอักษรไม่จ้า */
+    font-size: 13px; line-height: 1.75; letter-spacing: .01em; white-space: pre-wrap; word-wrap: break-word; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.1); box-shadow: 0 10px 28px rgba(2,3,10,.55), 0 0 0 1px rgba(124,92,255,.14), 0 0 22px rgba(124,92,255,.14);
     opacity: 0; visibility: hidden; transform: translateY(8px) scale(.9); transform-origin: 14px 100%; pointer-events: none;
     transition: opacity .22s, transform .3s cubic-bezier(.3,1.5,.5,1), visibility 0s .3s; }
-  #pet .pet-bubble::after { content: ""; position: absolute; left: 18px; bottom: -6px; width: 10px; height: 10px; background: rgba(7,9,20,1); border-right: 1px solid rgba(255,168,74,.55); border-bottom: 1px solid rgba(255,168,74,.55); transform: rotate(45deg); }
+  #pet .pet-bubble::after { content: ""; position: absolute; left: 24px; bottom: -6px; width: 10px; height: 10px; background: #171a33; border-right: 1px solid rgba(255,255,255,.1); border-bottom: 1px solid rgba(255,255,255,.1); transform: rotate(45deg); }
   #pet .pet-bubble.show { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition-delay: 0s; }
   #pet .pet-bubble .who { display: block; margin-bottom: 2px; font-size: 10px; color: var(--pet-or); letter-spacing: .04em; }
   #pet .pet-dots { display: inline-flex; gap: 4px; padding: 4px 0 2px; }
@@ -3159,10 +3160,10 @@
 
 
   html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* ปิดซูมทุกแบบ */
-  #pet .pet-bubble b { color: #fff; } #pet .pet-bubble i { color: #d9cffd; }
-  #pet .pet-bubble a { color: var(--pet-or); text-decoration: underline; text-underline-offset: 2px; }
-  #pet .pet-bubble code { font-size: 11px; background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 4px; }
-  #pet .pet-bubble pre { margin: 6px 0 2px; padding: 7px 9px; background: rgba(0,0,0,.4); border-radius: 8px; overflow-x: auto; white-space: pre; }
+  #pet .pet-bubble b { color: #fff4e3; font-weight: 700; } #pet .pet-bubble i { color: #cfc6f5; }
+  #pet .pet-bubble a { color: #ffbe73; text-decoration: underline; text-underline-offset: 2px; }
+  #pet .pet-bubble code { font-size: 11.5px; background: rgba(255,255,255,.09); padding: 1px 5px; border-radius: 4px; }
+  #pet .pet-bubble pre { margin: 6px 0 2px; padding: 8px 10px; background: rgba(8,9,22,.55); border-radius: 8px; overflow-x: auto; white-space: pre; }
   #pet .pet-bubble pre code { background: none; padding: 0; }
   #pet .pet-bubble .sys { display: block; margin-top: 4px; font-size: 10px; color: var(--pet-or); }
   .ai-fx { position: fixed; z-index: 200; pointer-events: none; font-size: 22px; animation: aiFly 1.6s cubic-bezier(.2,.7,.3,1) forwards; }
@@ -3241,7 +3242,7 @@
     SHOW_AFTER_BODY_CLASS: "in",    // ซ่อนจนกว่า <body> จะมี class นี้ (หน้า enter) — ใส่ "" เพื่อแสดงทันที
     REQUEST_TIMEOUT_MS: 30000,      // ถ้าเงียบเกินเวลานี้ ยกเลิกคำขอ
     HISTORY_TURNS: 10,              // จำนวนรอบสนทนาย้อนหลังที่ส่งให้ AI
-    GREETING: "สวัสดี! ฉันโมจิ ถามอะไรเกี่ยวกับ fim ก็ได้นะ หรือจะให้ช่วยเปลี่ยนธีม เปิดเพลงก็ได้ ✦ จิ้มที่ตัวฉันเพื่อคุยเลย",
+    GREETING: "สวัสดี! ฉันโมจิ จิ้มฉันเพื่อคุยได้เลย ✦",
     IDLE_LINES: ["จิ้มฉันเพื่อคุยได้นะ ✦", "อยากเปลี่ยนธีมมั้ย? 🎨", "ให้เปิดเพลงให้มั้ย? ♪", "ถามเรื่อง fim ได้เลย!", "บี๊บ บู๊บ~ 🐾", "วันนี้เป็นไงบ้าง?"],
     ERROR_TEXT: "ส่งไม่สำเร็จ ลองใหม่อีกครั้งนะ",
   };
@@ -3534,5 +3535,20 @@
   };
 })();
 </script>
+<style>
+/* ====== fixes: readability, mascots, buttons, work cards, record ====== */
+html.lg:not(.lite) body .tile { background-color: rgba(6,8,20,.38); }
+html.lg:not(.lite) body .tile { -webkit-backdrop-filter: blur(8px) saturate(1.25); backdrop-filter: blur(8px) saturate(1.25); }
+html.lg.lg-ref:not(.lite) body .tile { -webkit-backdrop-filter: var(--lgf) blur(6px) saturate(1.25); backdrop-filter: var(--lgf) blur(6px) saturate(1.25); }
+.lite-toggle { min-width: 88px; text-align: center; }
+@media (max-width: 600px) {
+  #clawd { display: none !important; }
+  body { padding-bottom: 96px; }
+}
+.proj .pv { width: 140px; }
+.proj .t2 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 480px) { .proj .pv { width: 112px; } }
+.music .deck { margin-right: 8px; }
+</style>
 </body>
 </html>
