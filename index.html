@@ -1116,6 +1116,19 @@
   @keyframes cS2 { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
   @keyframes cJump { 0% { transform: translateY(0) scale(1.1, .85); } 40% { transform: translateY(-30px) scale(.92, 1.1); } 100% { transform: translateY(0); } }
   @media (prefers-reduced-motion: reduce) { #wall, #wall-dim { transition: none; } #clawd.walk svg, #clawd.walk .s1, #clawd.walk .s2 { animation: none; } }
+  #clawd { top: 0; bottom: auto; }
+  #clawd.air svg { transform: scale(.9, 1.12); }
+  #clawd.land svg { animation: cLand .35s ease-out; }
+  @keyframes cLand { 0% { transform: scale(1.18, .78); } 60% { transform: scale(.96, 1.05); } 100% { transform: none; } }
+  .th-f { height: 46px; border-radius: 10px; border: 2px solid transparent; background: rgba(255,255,255,.06); color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; transition: transform .2s, border-color .2s; }
+  .th-f:hover { transform: translateY(-2px); } .th-f.on { border-color: var(--accent); }
+  #th-panel .th-f b { font: 600 15px var(--ff); } #th-panel .th-f span { font: 400 8.5px var(--ff); color: #8d93b4; }
+  html[data-font] body #th-panel .th-f b, html[data-font] body #th-panel .th-f span { font-family: var(--ff) !important; }
+  html[data-font] body, html[data-font] body *, html[data-font] body *::before, html[data-font] body *::after { font-family: var(--uf) !important; }
+  html.fsw .tile, html.fsw header, html.fsw .logo { animation: fSwap .5s ease-out; }
+  @keyframes fSwap { 0% { opacity: .25; filter: blur(5px); } 100% { opacity: 1; filter: none; } }
+  @font-face { font-family: "GTA Pricedown"; src: local("Pricedown Black"), local("Pricedown-Black"), local("Pricedown Bl"), local("Pricedown"); font-display: swap; }
+  html[data-font="gta"] body .logo, html[data-font="gta"] body h1, html[data-font="gta"] body h2, html[data-font="gta"] body .label { text-transform: uppercase; letter-spacing: .04em; text-shadow: 2px 2px 0 #000; }
 </style>
 </head>
 <body>
@@ -2729,7 +2742,7 @@
   const $ = id => document.getElementById(id), body = document.body, root = document.documentElement;
   const cv = $("wall"), g = cv.getContext("2d"), dim = $("wall-dim"), panel = $("th-panel"), btn = $("th-btn");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, lite = () => root.classList.contains("lite");
-  const GL = "tS:%;Xo.", CELL = { S: 9, M: 13, L: 18 }, DEF = { motion: "smooth", speed: 1, size: "L", dim: 40 };
+  const GL = "tS:%;Xo.", CELL = { S: 9, M: 13, L: 18 }, DEF = { motion: "smooth", speed: 1, size: "L", dim: 40, font: "def" };
   let cols = 0, rows = 0, dpr = 1, cs = 18, A, Bf, BUF, S = { ...DEF }, T = 0, lastT = 0, lastR = 0, raf = 0, prev = null, p = 1, ox = .5, oy = .5;
 
   const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -2797,7 +2810,7 @@
   const wake = () => { if (!raf && body.classList.contains("in") && !document.hidden && !reduce) { lastT = performance.now(); raf = requestAnimationFrame(loop); } };
   const sleep = () => { cancelAnimationFrame(raf); raf = 0; };
   function apply() {
-    body.classList.toggle("wallon", !cur.def); dim.style.opacity = cur.def ? 0 : Math.max(S.dim / 100, cur.min || 0);
+    applyFont(); body.classList.toggle("wallon", !cur.def); dim.style.opacity = cur.def ? 0 : Math.max(S.dim / 100, cur.min || 0);
     cur.def ? root.style.removeProperty("--accent") : root.style.setProperty("--accent", cur.ac);
     if (cur.def && typeof PRISM !== "undefined") PRISM.start();
     try { localStorage.setItem("wp", JSON.stringify({ id: cur.id, S })); } catch (e) {}
@@ -2808,24 +2821,37 @@
     prev = reduce ? null : cur; p = 0; cur = t; ox = ev ? ev.clientX / innerWidth : .5; oy = ev ? ev.clientY / innerHeight : .5; apply();
     if (window.__clawd) window.__clawd("Nice! " + t.n + " ✦");
   }
+  const FONTS = [["def", "Default", ""], ["silk", "Pixel", '"Silkscreen"'], ["space", "Space Mono", '"Space Mono"'], ["plex", "Plex Mono", '"IBM Plex Mono"'], ["fira", "Fira Code", '"Fira Code"'], ["cour", "Courier", '"Courier Prime"'], ["kanit", "Kanit", '"Kanit"'], ["sara", "Sarabun", '"Sarabun"'], ["prom", "Prompt", '"Prompt"'], ["gta", "GTA SA", '"GTA Pricedown","Bowlby One"']];
+  const FURL = "https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:wght@400;600&family=Fira+Code:wght@400;600&family=Courier+Prime:wght@400;700&family=Kanit:wght@300;400;600&family=Sarabun:wght@300;400;600&family=Prompt:wght@300;400;600&family=Bowlby+One&display=swap";
+  let fontsLoaded = false; const loadFonts = () => { if (fontsLoaded) return; fontsLoaded = true; const l = document.createElement("link"); l.rel = "stylesheet"; l.href = FURL; document.head.appendChild(l); };
+  const ftiles = FONTS.map(f => `<button class="th-f" data-f="${f[0]}" style="--ff:${f[2] || '"JetBrains Mono"'},monospace"><b>Aa ก</b><span>${f[1]}</span></button>`).join("");
+  function applyFont() {
+    const f = FONTS.find(x => x[0] === S.font) || FONTS[0];
+    if (f[0] === "def") { root.removeAttribute("data-font"); return; }
+    loadFonts(); root.style.setProperty("--uf", f[2] + ',"JetBrains Mono",monospace');
+    if (root.getAttribute("data-font") !== f[0]) { root.setAttribute("data-font", f[0]); root.classList.remove("fsw"); void root.offsetWidth; root.classList.add("fsw"); setTimeout(() => root.classList.remove("fsw"), 600); }
+  }
   const seg = (k, opts, lab) => `<div class="th-r"><span>${lab}</span><div class="th-seg">${opts.map(([v, l]) => `<button data-k="${k}" data-v="${v}">${l}</button>`).join("")}</div></div>`;
   const tiles = col => TH.filter(t => !!t.col === col).map(t => `<button class="th-t" data-id="${t.id}" style="background:linear-gradient(160deg,${t.bg[0]},${t.bg[1]});--ac:${t.ac}">${t.n}<i></i></button>`).join("");
   panel.innerHTML = `<div class="th-hd"><div class="th-ic">✳</div><div><b>AI Chat Themes</b><span id="th-sub"></span></div><button data-reset>Reset</button></div>
-    <div class="th-h">LIVE WALLPAPERS</div><div class="th-g">${tiles(false)}</div><div class="th-h">COLORS</div><div class="th-g">${tiles(true)}</div>
+    <div class="th-h">LIVE WALLPAPERS</div><div class="th-g">${tiles(false)}</div><div class="th-h">COLORS</div><div class="th-g">${tiles(true)}</div><div class="th-h">FONT</div><div class="th-g">${ftiles}</div>
     <div class="th-set"><div class="th-h" style="margin:0">WALLPAPER</div>${seg("motion", [["cell", "Cell by cell"], ["smooth", "Smooth"]], "Motion")}${seg("speed", [[1, "1x"], [2, "2x"], [4, "4x"], [8, "8x"], [16, "16x"]], "Speed")}${seg("size", [["S", "S"], ["M", "M"], ["L", "L"]], "Cell size")}${seg("dim", [[0, "0%"], [20, "20%"], [40, "40%"], [60, "60%"], [80, "80%"]], "Backdrop")}</div>
     <div class="th-ft">changes apply live</div>`;
   function render() {
     panel.querySelectorAll(".th-t").forEach(b => { const on = b.dataset.id === cur.id; b.classList.toggle("on", on); b.querySelector("i").textContent = on ? "✓" : ""; });
     panel.querySelectorAll(".th-seg button").forEach(b => b.classList.toggle("on", String(S[b.dataset.k]) === b.dataset.v));
+    panel.querySelectorAll(".th-f").forEach(b => b.classList.toggle("on", b.dataset.f === S.font));
     $("th-sub").textContent = cur.n;
   }
   panel.addEventListener("click", e => {
     const t = e.target.closest(".th-t"), s = e.target.closest(".th-seg button");
-    if (t) setTheme(t.dataset.id, e);
+    const f = e.target.closest(".th-f");
+    if (f) { S.font = f.dataset.f; apply(); }
+    else if (t) setTheme(t.dataset.id, e);
     else if (s) { const k = s.dataset.k; S[k] = isNaN(s.dataset.v) ? s.dataset.v : +s.dataset.v; if (k === "size") size(); apply(); }
     else if (e.target.closest("[data-reset]")) { S = { ...DEF }; size(); if (cur !== TH[0]) setTheme(TH[0].id, e); else apply(); }
   });
-  btn.addEventListener("click", e => { e.stopPropagation(); const o = panel.classList.toggle("open"); btn.setAttribute("aria-expanded", o); });
+  btn.addEventListener("click", e => { e.stopPropagation(); const o = panel.classList.toggle("open"); if (o) loadFonts(); btn.setAttribute("aria-expanded", o); });
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#th-panel, #th-btn")) { panel.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape") panel.classList.remove("open"); });
   try { const v = JSON.parse(localStorage.getItem("wp")); if (v) { S = { ...DEF, ...v.S }; cur = TH.find(x => x.id === v.id) || cur; } } catch (e) {}
@@ -2834,21 +2860,45 @@
   new MutationObserver(() => { if (body.classList.contains("in")) { wake(); apply(); } }).observe(body, { attributes: true, attributeFilter: ["class"] });
   size(); render();
 
-  /* ====== Clawd mascot: walks along the bottom, follows the cursor with its eyes, talks when clicked ====== */
+  /* ====== Clawd mascot: walks on top of the cards and jumps from card to card ====== */
   (() => {
-    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl");
-    const L = ["Hi, I'm Clawd!", "Try another theme →", "*clack clack*", "Feed the koi?", "Click me again!", "What's cooking tonight?"];
-    let x = 60, dir = 1, mode = "idle", until = 0, last = 0, bt = 0, jt = 0;
+    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl"), W = 66, HT = 46;
+    const L = ["Hi, I'm Clawd!", "Try another theme →", "*clack clack*", "Feed the koi?", "Click me again!", "What's cooking tonight?", "Wheee!", "Nice view up here"];
+    const ground = () => ({ left: 8, right: innerWidth - 150, top: innerHeight - 6 + HT - 48 + 2, g: 1 });
+    let cur = null, x = 60, y = 0, dir = 1, mode = "idle", until = 0, last = 0, bt = 0, jt = 0, J = null;
     const say = m => { bub.textContent = m; el.classList.add("talk"); clearTimeout(bt); bt = setTimeout(() => el.classList.remove("talk"), 2400); };
     window.__clawd = m => { say(m); el.classList.remove("jump"); void el.offsetWidth; el.classList.add("jump"); clearTimeout(jt); jt = setTimeout(() => el.classList.remove("jump"), 600); };
     fl.addEventListener("click", () => window.__clawd(L[(Math.random() * L.length) | 0]));
     addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); eyes.setAttribute("transform", `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`); }, { passive: true });
+    const rect = c => c ? (c.g ? ground() : c.getBoundingClientRect()) : ground();
+    const ok = c => { const r = c.getBoundingClientRect(); return r.width > 110 && r.top > 50 && r.top < innerHeight - 90 && r.right > 0 && r.left < innerWidth; };
+    const spots = () => [...document.querySelectorAll(".tile")].filter(ok);
+    const surfY = r => r.top - HT;                                                       // feet on the top edge
+    function jumpTo(c) {
+      const r = rect(c), tx = Math.max(r.left + 6, Math.min(r.right - W - 6, x + (Math.random() - .5) * 240)), ty = surfY(r), d = Math.hypot(tx - x, ty - y);
+      if (d < 20) return; dir = tx >= x ? 1 : -1;
+      J = { fx: x, fy: y, tx, ty, t: 0, dur: .5 + d / 1400, h: 50 + d * .12, c }; mode = "jump"; el.classList.remove("walk"); el.classList.add("air");
+    }
+    function pickTarget() { const s = spots().filter(c => c !== cur); if (!s.length || Math.random() < .12) return cur && cur.g ? s[0] : { g: 1 }; return s[(Math.random() * s.length) | 0]; }
     function tick(n) {
       requestAnimationFrame(tick); if (!body.classList.contains("in") || document.hidden) { last = n; return; }
       const dt = Math.min(.05, (n - last) / 1000); last = n;
-      if (!reduce && n > until) { mode = mode === "walk" ? "idle" : "walk"; until = n + (mode === "walk" ? 3000 + Math.random() * 4000 : 1800 + Math.random() * 2500); if (mode === "walk" && Math.random() < .5) dir *= -1; el.classList.toggle("walk", mode === "walk"); if (mode === "idle" && Math.random() < .4) say(L[(Math.random() * L.length) | 0]); }
-      if (mode === "walk") { x += dir * 46 * dt; const mx = Math.max(100, innerWidth - 190); if (x > mx) { x = mx; dir = -1; } if (x < 8) { x = 8; dir = 1; } }
-      el.style.transform = `translateX(${x}px)`; el.classList.toggle("flip", dir < 0);
+      if (!cur) { cur = { g: 1 }; x = 60; y = surfY(rect(cur)); }
+      if (mode === "jump") {
+        J.t += dt; const u = Math.min(1, J.t / J.dur), r = rect(J.c); J.ty = surfY(r);
+        x = J.fx + (J.tx - J.fx) * u; y = J.fy + (J.ty - J.fy) * u - 4 * J.h * u * (1 - u);
+        if (u >= 1) { cur = J.c.g ? { g: 1 } : J.c; J = null; mode = "idle"; until = n + 1200 + Math.random() * 1500; el.classList.remove("air"); el.classList.remove("land"); void el.offsetWidth; el.classList.add("land"); setTimeout(() => el.classList.remove("land"), 350); }
+      } else {
+        const r = rect(cur); y = surfY(r);
+        if (!cur.g && !ok(cur)) { jumpTo(pickTarget()); }                              // my card scrolled away: hop somewhere else
+        else if (!reduce && n > until) {
+          if (mode === "walk" && Math.random() < .6) jumpTo(pickTarget());
+          else { mode = mode === "walk" ? "idle" : "walk"; until = n + (mode === "walk" ? 2500 + Math.random() * 3500 : 1500 + Math.random() * 2200); if (mode === "walk" && Math.random() < .5) dir *= -1; el.classList.toggle("walk", mode === "walk"); if (mode === "idle" && Math.random() < .4) say(L[(Math.random() * L.length) | 0]); }
+        }
+        if (mode === "walk") { x += dir * 46 * dt; const a = r.left + 4, b = r.right - W - 4; if (x > b) { x = b; dir = -1; } if (x < a) { x = a; dir = 1; } }
+        else x = Math.max(r.left + 4, Math.min(r.right - W - 4, x));
+      }
+      el.style.transform = `translate(${x}px,${y}px)`; el.classList.toggle("flip", dir < 0);
     }
     requestAnimationFrame(tick);
   })();
