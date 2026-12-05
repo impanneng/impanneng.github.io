@@ -535,6 +535,9 @@
     animation: ringspin 5s linear infinite; }
   @keyframes ringspin { to { transform: rotate(360deg); } }
 
+  /* energy trails: glowing ribbon + sparks that follow the pointer / finger */
+  #trail { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 150; pointer-events: none; }
+
   /* FIM title: letters bob in a wave, with a quick RGB glitch every few seconds */
   header h1 { display: block; width: fit-content; margin-inline: auto;
     text-shadow: 0 0 22px rgba(227, 23, 62, .35); animation: fimGlitch 5s steps(1) infinite; }
@@ -573,6 +576,7 @@
 <canvas id="prism"></canvas>
 <div class="stars" id="stars"></div>
 <div class="scan"></div>
+<canvas id="trail"></canvas>
 <div id="enter" role="button" tabindex="0" aria-label="Click to enter">
   <div class="en-grid"></div><div class="en-glow"></div><div class="en-fx"></div>
   <i class="en-c tl"></i><i class="en-c tr"></i><i class="en-c bl"></i><i class="en-c br"></i>
@@ -1012,6 +1016,103 @@
     if (!audio.paused) $("m-time").textContent = mmss(audio.currentTime) + (d ? " / " + mmss(d) : "");
   });
   $("vol").addEventListener("input", e => audio.volume = e.target.value);
+
+  // ====== Energy trails ======
+  (() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const lite = document.documentElement.classList.contains("lite");
+    const cv = document.getElementById("trail"), ctx = cv.getContext("2d");
+    let W = 0, H = 0;
+    const size = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    size(); addEventListener("resize", size);
+
+    const MAX = lite ? 90 : 240, TRAIL_MS = 480;
+    const PAL = [[227, 23, 62], [255, 90, 110], [255, 150, 160], [255, 255, 255]];
+    const parts = [], pts = [];
+    let lx = null, ly = null, lt = 0, running = false, prev = 0;
+
+    function spawn(x, y, vx, vy, burst) {
+      if (parts.length >= MAX) return;
+      const a = Math.random() * 6.2832, sp = (burst ? 60 : 12) + Math.random() * (burst ? 150 : 46);
+      parts.push({
+        x, y, px: x, py: y,
+        vx: Math.cos(a) * sp + vx * 0.18, vy: Math.sin(a) * sp + vy * 0.18,
+        life: 0.5 + Math.random() * 0.8, age: 0,
+        r: 0.8 + Math.random() * 1.8, spin: (Math.random() - 0.5) * 7,
+        c: PAL[Math.random() < 0.55 ? 0 : Math.random() < 0.6 ? 1 : Math.random() < 0.6 ? 2 : 3]
+      });
+    }
+    function move(x, y) {
+      const now = performance.now(), dt = Math.max(now - lt, 8) / 1000;
+      pts.push({ x, y, t: now });
+      if (pts.length > 48) pts.shift();
+      if (lx !== null) {
+        const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy);
+        if (d > 1.5) {
+          const n = Math.min(12, Math.max(1, Math.round(d / (lite ? 14 : 8))));
+          for (let i = 1; i <= n; i++) spawn(lx + dx * i / n, ly + dy * i / n, dx / dt, dy / dt, false);
+        }
+      }
+      lx = x; ly = y; lt = now; kick();
+    }
+    function kick() { if (!running) { running = true; prev = performance.now(); requestAnimationFrame(frame); } }
+
+    function frame(now) {
+      const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+      ctx.clearRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+
+      // ribbon: a crackling energy line through the last few pointer positions, thinning as it ages
+      while (pts.length && now - pts[0].t > TRAIL_MS) pts.shift();
+      if (pts.length > 1) {
+        const j = pts.map(q => { const a = 1 - (now - q.t) / TRAIL_MS, k = (Math.random() - 0.5) * 3.2 * a; return { x: q.x + k, y: q.y - k, a }; });
+        for (const [mul, col, wm] of [[0.3, "227,23,62", 2.8], [0.8, "255,130,145", 1.0], [0.95, "255,255,255", 0.36]]) {
+          for (let i = 1; i < j.length; i++) {
+            const a = j[i].a;
+            ctx.strokeStyle = "rgba(" + col + "," + (a * mul).toFixed(3) + ")";
+            ctx.lineWidth = (1 + 7 * a * a) * wm;
+            ctx.beginPath(); ctx.moveTo(j[i - 1].x, j[i - 1].y); ctx.lineTo(j[i].x, j[i].y); ctx.stroke();
+          }
+        }
+      }
+
+      // sparks: curl away from the trail, leaving short streaks
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.age += dt;
+        if (p.age >= p.life) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+        const k = 1 - p.age / p.life, cs = Math.cos(p.spin * dt), sn = Math.sin(p.spin * dt), drag = 1 - 1.7 * dt;
+        const vx = (p.vx * cs - p.vy * sn) * drag, vy = (p.vx * sn + p.vy * cs) * drag;
+        p.vx = vx; p.vy = vy; p.px = p.x; p.py = p.y; p.x += vx * dt; p.y += vy * dt;
+        const c = p.c.join(",");
+        ctx.fillStyle = "rgba(" + c + "," + (k * 0.16).toFixed(3) + ")";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 4 * k + 1, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = "rgba(" + c + "," + (k * 0.95).toFixed(3) + ")";
+        ctx.lineWidth = p.r * (0.4 + k);
+        ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      }
+
+      if (parts.length || pts.length) requestAnimationFrame(frame);
+      else { running = false; ctx.clearRect(0, 0, W, H); }
+    }
+
+    addEventListener("pointermove", e => move(e.clientX, e.clientY), { passive: true });
+    addEventListener("pointerdown", e => {          // tap / click: small burst
+      lx = e.clientX; ly = e.clientY; lt = performance.now();
+      for (let i = 0; i < (lite ? 10 : 18); i++) spawn(lx, ly, 0, 0, true);
+      kick();
+    }, { passive: true });
+    const lift = () => { lx = null; };
+    addEventListener("pointerup", lift, { passive: true });
+    addEventListener("pointercancel", lift, { passive: true });
+    document.addEventListener("pointerleave", lift);
+  })();
 
   // ====== Bass reactive visuals ======
   // The mp3 is decoded once (off the audio path, so playback is never touched), reduced to a low-frequency
