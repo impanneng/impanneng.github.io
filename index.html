@@ -2781,64 +2781,126 @@
   const $ = id => document.getElementById(id), body = document.body, root = document.documentElement;
   const cv = $("wall"), g = cv.getContext("2d"), dim = $("wall-dim"), panel = $("th-panel"), btn = $("th-btn");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, lite = () => root.classList.contains("lite");
-  const GL = "tS:%;Xo.", CELL = { S: 9, M: 13, L: 18 }, DEF = { motion: "smooth", speed: 1, size: "L", dim: 40, font: "def", glass: "liquid" };
-  let cols = 0, rows = 0, dpr = 1, cs = 18, A, Bf, BUF, S = { ...DEF }, T = 0, lastT = 0, lastR = 0, raf = 0, prev = null, p = 1, ox = .5, oy = .5;
+  const GL = "tS:%;Xoisx;", CELL = { S: 9, M: 12.5, L: 16 }, DEF = { motion: "smooth", speed: 1, size: "L", dim: 40, font: "def", glass: "liquid" };
+  let cols = 0, rows = 0, dpr = 1, cs = 16, A, Bf, BUF, Q, S = { ...DEF }, T = 0, lastT = 0, lastR = 0, raf = 0, prev = null, p = 1, ox = .5, oy = .5;
 
-  const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const hs = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
   const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-  const P = (i, j, c, a, gl) => { i = Math.round(i); j = Math.round(j); if (i < 0 || j < 0 || i >= cols || j >= rows) return; const o = (j * cols + i) * 5; if (a < BUF[o + 3]) return; BUF[o] = c[0]; BUF[o + 1] = c[1]; BUF[o + 2] = c[2]; BUF[o + 3] = a; BUF[o + 4] = gl; };
-  const disc = (cx, cy, r, c, a, gl, soft) => { for (let j = Math.floor(cy - r); j <= cy + r; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) { const d = Math.hypot(i - cx, j - cy); if (d <= r) P(i, j, c, soft ? a * (1 - d / (r + 1)) : a, gl); } };
-  const clouds = (t, y0, c, a) => { for (let j = 0; j < rows; j++) { const v = j / rows; for (let i = 0; i < cols; i++) { const x = i / cols, w = .5 + .5 * Math.sin(x * 9 + t * .25 + Math.sin(v * 7) * 2) * Math.sin(v * 14 - t * .1 + x * 3), m = sm(.55, .95, w) * sm(y0 - .14, y0, v) * (1 - sm(y0 + .05, y0 + .2, v)); if (m > .08) P(i, j, c, m * a, (i + j) % 2 ? 2 : 0); } } };
-  const twinkle = (t, c, n) => { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (H(i, j) < n) P(i, j, c, .3 + .35 * Math.sin(t * 1.6 + H(j, i) * 9), 7); };
+  const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   const mk = (n, f) => Array.from({ length: n }, (_, k) => f(k));
-  const fall = (t, arr, sx, sy, c, gl) => { for (const s of arr) { const x = ((s.x * cols + t * sx * s.v + Math.sin(t * .8 + s.p) * 2) % cols + cols) % cols, y = (s.y * rows + t * sy * s.v) % rows; P(x, y, c, .85, gl[s.k % gl.length]); P(x - sx * .4, y - 1, c, .3, 7); } };
-  const petals = mk(70, k => ({ x: Math.random(), y: Math.random(), v: .6 + Math.random() * .8, p: Math.random() * 6, k })), flakes = mk(90, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k })),
-    embers = mk(60, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k })), warp = mk(150, k => ({ a: Math.random() * 6.283, z: Math.random(), k })),
-    flies = mk(16, k => ({ ph: Math.random() * 6, k1: .6 + Math.random(), k2: .6 + Math.random() })), pads = mk(7, k => ({ x: .1 + H(k, 1) * .8, y: .15 + H(k, 2) * .75, r: 2 + H(k, 3) * 2 }));
-  const KOI = [{ ph: 0, c: [255, 96, 56] }, { ph: 2.6, c: [247, 244, 232] }];
 
+  /* ---------- drawing helpers (all in cell units) ---------- */
+  const P = (i, j, c, a, k) => { i = Math.round(i); j = Math.round(j); if (i < 0 || j < 0 || i >= cols || j >= rows) return; const o = (j * cols + i) * 5; if (a < BUF[o + 3]) return; BUF[o] = c[0]; BUF[o + 1] = c[1]; BUF[o + 2] = c[2]; BUF[o + 3] = a; BUF[o + 4] = k === undefined ? (hs(i, j) * 8) | 0 : k; };
+  const disc = (cx, cy, r, c, a, k) => { for (let j = Math.floor(cy - r); j <= cy + r; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) if (Math.hypot(i - cx, j - cy) <= r) P(i, j, c, a, k); };
+  const GW = (x, y, r, c, a) => Q.gl.push([(x + .5) * cs, (y + .5) * cs, r * cs, c, a]);
+  const DT = (fx, fy, s, a, c) => Q.dt.push([fx, fy, s, a, c]);
+  const stars = (t, n, drift, col) => { for (let s = 0; s < n; s++) { const fx = (((hs(s, 1) - t * drift * (.3 + hs(s, 4))) % 1) + 1) % 1; DT(fx, hs(s, 2) * .96, 1 + hs(s, 5) * 1.2, .15 + .6 * (.5 + .5 * Math.sin(t * (.5 + hs(s, 3)) + s)), col || "#d4e2ff"); } };
+  const cloud = (t, cx0, cy, len, h, col, a, sp, seed) => { const wl = cols + len; const cx = (((cx0 - t * sp) % wl) + wl) % wl - len / 2;
+    for (let i = -len / 2; i <= len / 2; i++) { const u = i / (len / 2), th = h * Math.sqrt(Math.max(0, 1 - u * u)) * (.75 + .25 * hs(i, seed)); for (let j = Math.round(cy - th / 2); j < cy + th / 2; j++) P(cx + i, j, col, a); } };
+  const fall = (t, arr, sx, sy, c, ks, a) => { for (const s of arr) { const x = ((s.x * cols + t * sx * s.v + Math.sin(t * .8 + s.p) * 2) % cols + cols) % cols, y = ((s.y * rows + t * sy * s.v) % rows + rows) % rows; P(x, y, c, a || .85, ks[s.k % ks.length]); } };
+  const sparse = (t, c, n) => { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (hs(i, j) < n) P(i, j, c, .1 + .12 * (.5 + .5 * Math.sin(t * 1.3 + hs(j, i) * 9))); };
+  const petals = mk(80, k => ({ x: Math.random(), y: Math.random(), v: .6 + Math.random() * .8, p: Math.random() * 6, k })), flakes = mk(100, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k })), embers = mk(60, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k }));
+  const FL = mk(16, k => ({ a: .6 + hs(k, 1), b: .6 + hs(k, 2), c: .6 + hs(k, 3), p: hs(k, 4) * 6.28 }));
+
+
+  /* ---------- themes ---------- */
+  const PADS = [[.97, .08, 9], [.03, .47, 5.5], [.05, .93, 8], [.55, 1, 4], [.97, .88, 6]];
+  const R_ = [214, 52, 40], W_ = [246, 246, 240], K_ = [30, 30, 34];
+  const KOI = [
+    { ph: 0, sp: .9, sc: 1, pal: [W_, R_, R_, W_, K_, R_, W_, R_, W_, W_, R_, W_, [236, 236, 230], [236, 236, 230]] },
+    { ph: 3.1, sp: .8, sc: .8, pal: mk(12, k => [[240, 190, 70], [250, 214, 110], [232, 160, 50]][k % 3]) }];
+  const ROCKET = ["PP.........", "P.WWWWWW...", "PWWWWWWWWP.", "FPWWWCWWWWP", "PWWWWWWWWP.", "P.WWWWWW...", "PP........."];
+  const RC = { P: [236, 100, 170], W: [228, 222, 242], C: [60, 190, 210], F: [244, 170, 50] };
   const TH = [
-    { id: "moon", n: "Moonlit", bg: ["#0b1a4a", "#050a24"], ac: "#ffd98a", fn(t) { const mx = cols * .78, my = rows * .3, r = Math.max(3, rows * .12); for (let j = Math.floor(my - r); j <= my + r; j++) for (let i = Math.floor(mx - r); i <= mx + r; i++) if (Math.hypot(i - mx, j - my) < r && Math.hypot(i - mx - r * .5, j - my + r * .15) > r * .88) P(i, j, [255, 232, 160], .95, 1); clouds(t, .66, [120, 140, 225], .55); twinkle(t, [220, 230, 255], .012); } },
-    { id: "clawd", n: "Clawd", bg: ["#2a1a14", "#0f0907"], ac: "#d97757", fn(t) { fall(t, embers, 0, -3, [217, 119, 87], [7, 3, 0]); for (const s of embers) { const y = ((s.y * rows - t * 3 * s.v) % rows + rows) % rows; P(s.x * cols + Math.sin(t + s.p) * 2, y, [255, 175, 115], .8, 7); } } },
-    { id: "koi", n: "Koi Pond", bg: ["#1f8a86", "#0d4a56"], ac: "#ff7a45", fn(t) { for (const d of pads) disc(d.x * cols, d.y * rows, d.r, [60, 160, 96], .55, 6); for (const f of KOI) for (let m = 11; m >= 0; m--) { const tt = t - m * .13 + f.ph, x = cols * (.5 + .36 * Math.sin(tt * .31)), y = rows * (.5 + .3 * Math.sin(tt * .43 + 1)); disc(x, y, 1.1 + 1.6 * Math.sin((m + 1) / 13 * Math.PI), H(m, f.ph) < .4 ? [250, 250, 240] : f.c, .95, m % 3 ? 5 : 3); } } },
-    { id: "fire", n: "Fireflies", bg: ["#081109", "#02050a"], ac: "#c8e04a", fn(t) { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (H(i, j) < .02) P(i, j, [60, 90, 40], .25, 7); for (const f of flies) { const x = cols * (.5 + .44 * Math.sin(t * .11 * f.k1 + f.ph)), y = rows * (.5 + .42 * Math.sin(t * .09 * f.k2 + f.ph * 2)), b = .5 + .5 * Math.sin(t * 1.4 + f.ph * 3); disc(x, y, 3, [150, 170, 40], .55 * b, 7, true); P(x, y, [235, 245, 100], .4 + .6 * b, 0); } } },
-    { id: "star", n: "Star Voyage", bg: ["#1a1245", "#060414"], ac: "#ff6fa5", fn(t) { const mr = Math.hypot(cols, rows) / 2; for (const s of warp) { const q = (t * .12 + s.z) % 1, r = q * q * mr; for (let k = 0; k < 3; k++) { const rr = r - k * 1.3; P(cols / 2 + Math.cos(s.a) * rr, rows / 2 + Math.sin(s.a) * rr, s.k % 3 ? [255, 255, 255] : [255, 130, 190], q * (1 - k * .3), k ? 7 : 1); } } } },
-    { id: "sakura", n: "Sakura Dusk", bg: ["#3a1f5e", "#170d30"], ac: "#ff8fc0", fn(t) { fall(t, petals, 1.6, 2.4, [255, 150, 190], [3, 4]); } },
-    { id: "neon", n: "Neon Rain", bg: ["#0c0820", "#04030f"], ac: "#ff3fa4", fn(t) { for (let i = 0; i < cols; i++) { if (H(i, 1) > .22) continue; const len = 5 + H(i, 3) * 8, hd = (t * (4 + H(i, 2) * 8) + H(i, 4) * rows * 2) % (rows + len), c2 = H(i, 5) < .5 ? [255, 63, 164] : [70, 200, 255]; for (let q = 0; q < len; q++) { const y = Math.floor(hd - q); if (y >= 0 && y < rows) P(i, y, q ? c2 : [210, 255, 255], (1 - q / len) * .9, Math.floor(H(i, y) * 8)); } } } },
-    { id: "jelly", n: "Jellyfish", bg: ["#0a2a5a", "#030a24"], ac: "#9a7bff", fn(t) { const C = [[150, 120, 255], [90, 200, 255], [255, 130, 200], [120, 160, 255]]; for (let k = 0; k < 4; k++) { const r = Math.max(3, rows * .08) * (1 + .12 * Math.sin(t * 2 + k)), cx = cols * (.15 + .23 * k) + Math.sin(t * .3 + k * 2) * 3, cy = rows * (1.15 - ((t * .018 + k * .27) % 1) * 1.4); for (let j = Math.floor(cy - r); j <= cy; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) { const dx = (i - cx) / r, dy = (j - cy) / (r * .85), d = dx * dx + dy * dy; if (d <= 1) P(i, j, C[k], .5 + .35 * (1 - d), 6); } for (let m = -2; m <= 2; m++) for (let q = 1; q < 9; q++) P(cx + m * r * .45 + Math.sin(t * 2 + q * .6 + m) * 1.2, cy + q, C[k], (1 - q / 9) * .6, 7); } } },
-    { id: "snow", n: "Snow Cabin", bg: ["#16264a", "#0a1226"], ac: "#bfe0ff", fn(t) { fall(t, flakes, .3, 1.7, [225, 238, 255], [7, 6, 2]); } },
-    { id: "def", n: "Default", col: 1, def: 1, bg: ["#080c22", "#010208"], ac: "#ffa84a" },
-    { id: "sunset", n: "Sunset Cloud", col: 1, bg: ["#2b1a4a", "#b4543c"], ac: "#ff9a5c" },
-    { id: "sak", n: "Sakura", col: 1, bg: ["#f3c6d6", "#8a5a8e"], ac: "#ff6fa5", min: .5 },
-    { id: "term", n: "Terminal", col: 1, bg: ["#02140a", "#0a4a24"], ac: "#3cff8a" },
-    { id: "sea", n: "Night Sea", col: 1, bg: ["#06122e", "#1558a8"], ac: "#4aa8ff" },
-    { id: "paper", n: "Old Paper", col: 1, bg: ["#d9c7a0", "#7a5c3e"], ac: "#c8693a", min: .5 }
+    { id: "moon", n: "Moonlit", prov: "cl", bg: ["#101d58", "#070d2e"], ac: "#e8d49a", dim: 40, ph: "Tell me a bedtime story", sub: "A crescent moon, drifting clouds, ...", pv: "linear-gradient(#0f1c55,#050a24)", d: "#f3c26b", grid: "255,255,255",
+      fn(t) { const mx = cols * .76, my = rows * .3 + Math.sin(t * .25) * .6, r = Math.max(5, rows * .21);
+        for (let j = Math.floor(my - r); j <= my + r; j++) for (let i = Math.floor(mx - r); i <= mx + r; i++) if (Math.hypot(i - mx, j - my) < r && Math.hypot(i - mx - r * .6, j - my + r * .12) > r * .9) P(i, j, [207, 186, 128], .96);
+        cloud(t, cols * .45, rows * .62, 30, 4, [74, 94, 178], .62, .9, 0); cloud(t, cols * .12, rows * .94, 22, 3, [74, 94, 178], .55, .6, 7); stars(t, 80, .002); } },
+    { id: "clawd", n: "Clawd", prov: "cl", bg: ["#2b1b15", "#0f0907"], ac: "#d97757", dim: 40, ph: "Let's build something", sub: "Embers rise around a tiny crab", pv: "linear-gradient(#3a2418,#120a07)", d: "#e8884f", grid: "255,200,160",
+      fn(t) { fall(t, embers, 0, -3, [217, 119, 87], [0, 3, 5]); const bx = cols * .5 + Math.sin(t * .4) * 12, by = rows - 5 - Math.abs(Math.sin(t * 1.6)) * 1.5;
+        ["..OOOOOOO..", ".OOKOOOKOO.", "..OOOOOOO..", "...O.O.O.O."].forEach((s, y) => [...s].forEach((ch, x) => ch !== "." && P(bx + x, by + y, ch === "K" ? [26, 15, 10] : [217, 119, 87], .96, 5))); } },
+    { id: "cloud", n: "Cloud Drift", prov: "gm", bg: ["#5aa2e6", "#bcdcf6"], ac: "#ffffff", dim: 20, ph: "Float me somewhere calm", sub: "Soft white clouds drifting by", pv: "linear-gradient(#59a0ea,#a8d0f4)", d: "#2f7ad6", grid: "255,255,255",
+      fn(t) { cloud(t, cols * .3, rows * .3, 34, 6, [255, 255, 255], .8, .7, 1); cloud(t, cols * .8, rows * .55, 40, 7, [240, 248, 255], .7, .5, 2); cloud(t, cols * .5, rows * .85, 26, 5, [255, 255, 255], .65, .9, 3); } },
+    { id: "honu", n: "Honu Lagoon", prov: "gp", bg: ["#1f8fe4", "#0a3a98"], ac: "#6fe0ff", dim: 30, ph: "Take me to the lagoon", sub: "A sea turtle gliding through warm water", pv: "linear-gradient(#2a9be8,#0b3c9c)", d: "#43d68a", grid: "255,255,255",
+      fn(t) { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const v = Math.sin(i * .35 + t * .8) + Math.sin(j * .4 - t * .6) + Math.sin((i + j) * .22 + t * .5); if (v > 1.9) P(i, j, [150, 224, 255], .3 + (v - 1.9) * .4); }
+        const x = cols * (.5 + .3 * Math.sin(t * .13)), y = rows * (.5 + .22 * Math.sin(t * .19));
+        disc(x, y, 3.4, [96, 150, 70], .96); disc(x + 4.2, y, 1.3, [120, 170, 90], .96); const fl = Math.sin(t * 2.2) * 1.2;
+        [[-2, -4 - fl], [2, -4 - fl], [-2, 4 + fl], [2, 4 + fl]].forEach(([a, b]) => disc(x + a, y + b, 1.2, [120, 170, 90], .9)); } },
+    { id: "koi", n: "Koi Pond", prov: "cl", bg: ["#2f9d90", "#146b6e"], ac: "#ff8a4d", dim: 40, ph: "Make my chat feel alive ✦", sub: "Koi circling a pond between lily p...", pv: "linear-gradient(#35a995,#176c66)", d: "#ff8a4d", grid: "0,50,50",
+      bgx(g2, W, H, t, a) { const x = W * (.2 + .02 * Math.sin(t * .2)), gr = g2.createLinearGradient(x, 0, x + W * .2, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(.2, "rgba(255,255,255,.12)"); gr.addColorStop(.8, "rgba(255,255,255,.12)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g2.globalAlpha = a; g2.fillStyle = gr; g2.fillRect(x, 0, W * .2, H); g2.globalAlpha = 1; },
+      fn(t) {
+        PADS.forEach(([fx, fy, r], n) => { const cx = fx * cols + Math.sin(t * .5 + n) * .6, cy = fy * rows; for (let j = -r - 1; j <= r + 1; j++) for (let i = -r - 1; i <= r + 1; i++) { if (Math.hypot(i, j * 1.1) < r * (.78 + .3 * hs(i + n * 9, j))) { const h = hs(i, j + n); P(cx + i, cy + j, h < .35 ? [160, 196, 66] : h < .7 ? [104, 168, 60] : [84, 148, 72], .92); } } if (n < 3) P(cx - 1, cy - 1, [244, 160, 190], .98, 3); });
+        for (const f of KOI) for (let pass = 0; pass < 2; pass++) for (let m = 11; m >= 0; m--) { const tt = t * f.sp - m * .26 + f.ph, x = cols * (.5 + .34 * Math.sin(tt * .31)), y = rows * (.52 + .24 * Math.sin(tt * .43 + 1)), r = f.sc * (1.2 + 1.3 * Math.sin(Math.PI * Math.min(1, (m + 2) / 14)));
+          if (!pass) disc(x + 1.5, y + 1.5, r, [8, 56, 58], .3); else { disc(x, y, r, f.pal[m], .97); if (m === 3 || m === 4) { P(x - r - 1, y, [250, 250, 245], .75); P(x + r + 1, y, [250, 250, 245], .75); } } }
+        for (let n = 0; n < 9; n++) P((hs(n, 1) * cols + t * .4 * (.5 + hs(n, 2))) % cols, hs(n, 3) * rows * .85 + Math.sin(t * .5 + n) * 1.2, [236, 150, 190], .75);
+        stars(t, 40, 0, "#e6fff8"); } },
+    { id: "jelly", n: "Jellyfish", prov: "cl", bg: ["#0b2d66", "#030a26"], ac: "#9a7bff", dim: 40, ph: "Show me the deep sea", sub: "Jellyfish pulsing up through the deep", pv: "linear-gradient(#0e2f6c,#04091f)", d: "#7b8cff", grid: "150,190,255",
+      fn(t) { const C = [[150, 120, 255], [90, 200, 255], [255, 130, 200], [120, 160, 255]]; for (let k = 0; k < 4; k++) { const r = Math.max(3.5, rows * .085) * (1 + .12 * Math.sin(t * 2 + k)), cx = cols * (.15 + .23 * k) + Math.sin(t * .3 + k * 2) * 3, cy = rows * (1.15 - ((t * .018 + k * .27) % 1) * 1.4); GW(cx, cy, r * 2, C[k], .1);
+        for (let j = Math.floor(cy - r); j <= cy; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) { const dx = (i - cx) / r, dy = (j - cy) / (r * .85), d = dx * dx + dy * dy; if (d <= 1) P(i, j, C[k], .5 + .35 * (1 - d)); }
+        for (let m = -2; m <= 2; m++) for (let q = 1; q < 9; q++) P(cx + m * r * .45 + Math.sin(t * 2 + q * .6 + m) * 1.2, cy + q, C[k], (1 - q / 9) * .6, 7); } stars(t, 30, 0); } },
+    { id: "lantern", n: "Lantern Night", prov: "gp", bg: ["#121637", "#1c0e1a"], ac: "#ff9a3c", dim: 40, ph: "Light a lantern for me", sub: "Paper lanterns drifting into the night", pv: "linear-gradient(#10163a,#22101a)", d: "#ffa23c", grid: "255,200,150",
+      fn(t) { for (let n = 0; n < 9; n++) { const x = cols * (.08 + .105 * n) + Math.sin(t * .4 + n) * 2, y = rows * (1.1 - ((t * .02 * (.7 + hs(n, 1)) + hs(n, 2)) % 1) * 1.3); GW(x, y, 5, [255, 150, 60], .22); for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) P(x + i, y + j, j === 1 ? [255, 190, 90] : [240, 130, 50], .96); } stars(t, 60, .001); } },
+    { id: "fire", n: "Fireflies", prov: "gp", bg: ["#0b1a0e", "#030603"], ac: "#c9e04f", dim: 60, ph: "Paint my chat with fireflies", sub: "Fireflies wandering and blinking o...", pv: "linear-gradient(#0b160b,#030603)", d: "#c9e04f", grid: "140,210,90",
+      fn(t) { FL.forEach((f, n) => { const x = cols * (.5 + .46 * Math.sin(t * .09 * f.a + f.p)), y = rows * (.5 + .44 * Math.sin(t * .07 * f.b + f.p * 2)), b = sm(-.2, .9, Math.sin(t * 1.1 * f.c + f.p * 3)); GW(x, y, 4.4, [200, 212, 70], .3 * b + .05); P(x, y, [152, 160, 52], .5 + .45 * b, [0, 4, 5, 1][n % 4]); });
+        for (let i = 0; i < cols; i++) { if (hs(i, 7) > .55) continue; const hh = 2 + ((hs(i, 8) * 5) | 0); for (let q = 0; q < hh; q++) { const y = rows - 1 - q; P(i, y, [70, 190, 90], (1 - q / hh) * .85 * (.5 + .5 * Math.sin(t * 1.7 + hs(i, 9) * 6 + q * .5)), 16 + ((hs(i, y) * 8) | 0)); } } } },
+    { id: "neon", n: "Neon Rain", prov: "gp", bg: ["#0e0824", "#04030f"], ac: "#ff3fa4", dim: 40, ph: "Make it glow", sub: "Neon rain falling over the city", pv: "linear-gradient(#150a2c,#05030f)", d: "#ff4fa8", grid: "255,80,180",
+      fn(t) { for (let i = 0; i < cols; i++) { if (hs(i, 1) > .24) continue; const len = 5 + hs(i, 3) * 8, hd = (t * (4 + hs(i, 2) * 8) + hs(i, 4) * rows * 2) % (rows + len), c2 = hs(i, 5) < .5 ? [255, 63, 164] : [70, 200, 255]; for (let q = 0; q < len; q++) { const y = Math.floor(hd - q); if (y >= 0 && y < rows) P(i, y, q ? c2 : [215, 255, 255], (1 - q / len) * .92); } } } },
+    { id: "sakura", n: "Sakura Dusk", prov: "gm", bg: ["#44246a", "#190e34"], ac: "#ff8fc0", dim: 40, ph: "Let the petals fall", sub: "Cherry petals drifting at dusk", pv: "linear-gradient(#4a2a78,#1a0f34)", d: "#ff7eb6", grid: "255,160,210",
+      fn(t) { fall(t, petals, 1.6, 2.4, [255, 150, 190], [3, 4]); stars(t, 30, 0, "#ffd9ea"); } },
+    { id: "snow", n: "Snow Cabin", prov: "gp", bg: ["#17294f", "#0a1228"], ac: "#bfe0ff", dim: 40, ph: "Warm up the cabin", sub: "Snow falling on a quiet cabin", pv: "linear-gradient(#18295a,#0a1228)", d: "#8fc4ff", grid: "200,225,255",
+      fn(t) { fall(t, flakes, .3, 1.7, [225, 238, 255], [7, 6, 2]); const cx = cols * .2, cy = rows - 4; for (let j = 0; j < 4; j++) for (let i = -4; i <= 4; i++) P(cx + i, cy + j, j === 0 ? [235, 240, 250] : (i === 1 && j > 1 ? [255, 200, 90] : [110, 70, 52]), .95, 5); GW(cx + 1, cy + 2.5, 3, [255, 190, 90], .25); } },
+    { id: "star", n: "Star Voyage", prov: "gm", bg: ["#16113e", "#090620"], ac: "#e47fc0", dim: 40, ph: "Take me to the stars", sub: "A little rocket passing a ringed planet", pv: "linear-gradient(#1c1250,#0a0724)", d: "#ff7ab8", grid: "170,150,255",
+      bgx(g2, W, H, t, a) { g2.globalAlpha = a; let gr = g2.createLinearGradient(W * .74, 0, W, 0); gr.addColorStop(0, "rgba(120,70,225,0)"); gr.addColorStop(.35, "rgba(120,70,225,.3)"); gr.addColorStop(1, "rgba(150,90,235,.38)"); g2.fillStyle = gr; g2.fillRect(W * .74, 0, W * .26, H);
+        const bx = W * (.3 + .02 * Math.sin(t * .15)), by = H * .55; gr = g2.createRadialGradient(bx, by, 0, bx, by, W * .16); gr.addColorStop(0, "rgba(140,120,190,.2)"); gr.addColorStop(1, "rgba(140,120,190,0)"); g2.fillStyle = gr; g2.fillRect(bx - W * .16, by - W * .16, W * .32, W * .32); g2.globalAlpha = 1; },
+      fn(t) { const cx = cols * .78 + Math.sin(t * .1) * 1.5, cy = rows * .5, R = Math.max(6, rows * .17), ring = front => { for (let th = 0; th < 6.283; th += .035) { if ((Math.sin(th) > 0) !== front) continue; const x = Math.cos(th) * R * 1.75, y = Math.sin(th) * R * .42, c = Math.cos(-.25), s = Math.sin(-.25), px = cx + x * c - y * s, py = cy + x * s + y * c; P(px, py, [198, 178, 238], front ? .85 : .5); P(px, py + 1, [198, 178, 238], front ? .85 : .5); } };
+        ring(false);
+        for (let j = Math.floor(cy - R); j <= cy + R; j++) for (let i = Math.floor(cx - R); i <= cx + R; i++) { const nx = (i - cx) / R, ny = (j - cy) / R, d2 = nx * nx + ny * ny; if (d2 > 1) continue; const nz = Math.sqrt(1 - d2), b = Math.max(0, Math.min(1, .5 + .5 * (-.55 * nx - .5 * ny + .67 * nz) + .08 * Math.sin(ny * 7))); P(i, j, mix([62, 46, 140], [238, 150, 214], b), .88); }
+        ring(true);
+        const rx = (t * 2.4 + cols * .08) % (cols + 26) - 13, ry = rows * .2 + Math.sin(t * .8) * 1.2; GW(rx + 6, ry + 3, 7, [255, 170, 60], .24);
+        ROCKET.forEach((s, y) => [...s].forEach((ch, x) => { if (ch === ".") return; let a = .97; if (ch === "F") a = .55 + .4 * Math.sin(t * 14); P(rx + x, ry + y, RC[ch], a, ch === "C" ? 5 : undefined); }));
+        stars(t, 110, .004); } },
+    { id: "def", n: "Default", col: 1, def: 1, bg: ["#2c2c2e", "#121213"], ac: "#e08a55", dim: 40, ph: "How can I help you today?", sub: "Default", pv: "linear-gradient(135deg,#3a3a3c,#151516)", d: "#e8884f", grid: "255,255,255" },
+    { id: "sunset", n: "Sunset Cloud", col: 1, bg: ["#2d1b4e", "#c85e3a"], ac: "#ff9a5c", dim: 40, ph: "Chase the sunset", sub: "Sunset Cloud", pv: "linear-gradient(135deg,#2d1b4e,#c85e3a)", d: "#ff9a5c", grid: "255,200,160", fn: t => sparse(t, [255, 220, 190], .008) },
+    { id: "sak", n: "Sakura", col: 1, bg: ["#f4d6e0", "#b07a9c"], ac: "#e0508c", dim: 55, light: 1, min: .5, ph: "Something soft and pink", sub: "Sakura", pv: "linear-gradient(135deg,#fff,#d9709e)", d: "#ff6fa5", grid: "120,40,90", fn: t => sparse(t, [255, 255, 255], .008) },
+    { id: "term", n: "Terminal", col: 1, bg: ["#020a05", "#0b4a22"], ac: "#3cff8a", dim: 40, ph: "$ ask anything", sub: "Terminal", pv: "linear-gradient(135deg,#020a05,#0f6a30)", d: "#3cff8a", grid: "60,255,140", fn: t => sparse(t, [60, 255, 140], .01) },
+    { id: "sea", n: "Night Sea", col: 1, bg: ["#06122e", "#1559ab"], ac: "#4aa8ff", dim: 40, ph: "Sail somewhere quiet", sub: "Night Sea", pv: "linear-gradient(135deg,#071438,#1a5fb4)", d: "#4aa8ff", grid: "150,200,255", fn: t => sparse(t, [170, 210, 255], .008) },
+    { id: "paper", n: "Old Paper", col: 1, bg: ["#e6d6b6", "#8c6c4a"], ac: "#c8693a", dim: 55, light: 1, min: .5, ph: "Write it on paper", sub: "Old Paper", pv: "linear-gradient(135deg,#f0e6cc,#a67a58)", d: "#c8693a", grid: "90,60,30", fn: t => sparse(t, [255, 245, 220], .008) }
   ];
-  TH.forEach(t => { if (t.col && !t.def) t.fn = tt => twinkle(tt, [255, 255, 255], .014); });
   let cur = TH[0];
 
   function size() {
-    dpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 1.5); cs = CELL[lite() ? "L" : S.size] * dpr;
+    dpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 1.5); cs = CELL[lite() ? "L" : S.size] * dpr * Math.max(.85, Math.min(1.5, innerWidth / 1100));
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
     cols = Math.ceil(cv.width / cs); rows = Math.ceil(cv.height / cs); A = new Float32Array(cols * rows * 5); Bf = new Float32Array(cols * rows * 5); draw();
   }
-  function cell(b, o, i, j, sc) {
-    const a = b[o + 3]; if (a < .02 || sc < .02) return; const w = cs * sc, x = (i + .5) * cs, y = (j + .5) * cs;
-    g.fillStyle = `rgba(${b[o] | 0},${b[o + 1] | 0},${b[o + 2] | 0},${a * .85})`; g.fillRect(x - w / 2 + .75 * dpr, y - w / 2 + .75 * dpr, w - 1.5 * dpr, w - 1.5 * dpr);
-    if (cs >= 11 * dpr && sc > .6) { g.fillStyle = `rgba(255,255,255,${a * .5})`; g.fillText(GL[b[o + 4]], x, y + dpr * .5); }
+  const rr = (x, y, w, h, r) => { if (g.roundRect) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); } else g.fillRect(x, y, w, h); };
+  function cell(b, o, i, j, sc, am) {
+    const a = b[o + 3] * am; if (a < .02 || sc < .02) return; const x = (i + .5) * cs, y = (j + .5) * cs, k = b[o + 4], R = b[o], G = b[o + 1], B = b[o + 2];
+    if (k >= 16) { g.fillStyle = `rgba(${R | 0},${G | 0},${B | 0},${a})`; g.fillText(GL[k - 16], x, y); return; }
+    const w = (cs - 2 * dpr) * sc; g.fillStyle = `rgba(${R | 0},${G | 0},${B | 0},${a * .93})`; rr(x - w / 2, y - w / 2, w, w, 2 * dpr);
+    if (sc > .6 && cs >= 9 * dpr) { g.fillStyle = `rgba(${R * .32 | 0},${G * .32 | 0},${B * .32 | 0},${a * .85})`; g.fillText(GL[k], x, y + .5 * dpr); }
   }
-  function bg(t, a) { if (!t.bg) return; const gr = g.createLinearGradient(0, 0, cv.width * .35, cv.height); gr.addColorStop(0, t.bg[0]); gr.addColorStop(1, t.bg[1]); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1; }
+  function bg(t, a, tt) {
+    g.globalAlpha = a; const gr = g.createLinearGradient(0, 0, cv.width * .25, cv.height); gr.addColorStop(0, t.bg[0]); gr.addColorStop(1, t.bg[1]); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = `rgba(${t.grid},.045)`; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= cols; i++) { g.moveTo(i * cs + .5, 0); g.lineTo(i * cs + .5, cv.height); } for (let j = 0; j <= rows; j++) { g.moveTo(0, j * cs + .5); g.lineTo(cv.width, j * cs + .5); } g.stroke();
+    g.globalAlpha = 1; if (t.bgx) t.bgx(g, cv.width, cv.height, tt, a);
+  }
+  function layers(q, am) {
+    for (const [x, y, r, c, a] of q.gl) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a * am})`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (const [fx, fy, s, a, c] of q.dt) { g.globalAlpha = a * am; g.fillStyle = c; g.fillRect(fx * cv.width, fy * cv.height, s * dpr, s * dpr); } g.globalAlpha = 1;
+  }
+  function run(th, buf, tt) { BUF = buf; buf.fill(0); Q = { gl: [], dt: [] }; th.fn && th.fn(tt); return Q; }
   function draw() {
-    if (!cols) return; const tt = S.motion === "cell" ? Math.floor(T * 3) / 3 : T, e = prev ? p * p * (3 - 2 * p) : 1;
+    if (!cols) return; const tt = S.motion === "cell" ? Math.floor(T * 4) / 4 : T, e = prev ? p * p * (3 - 2 * p) : 1;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-    if (prev) bg(prev, 1 - e); bg(cur, e);
-    BUF = A; A.fill(0); cur.fn && cur.fn(tt); if (prev) { BUF = Bf; Bf.fill(0); prev.fn && prev.fn(tt); }
-    g.font = `600 ${cs * .55}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle"; const mr = Math.hypot(cols, rows);
+    if (prev) bg(prev, 1, tt); bg(cur, e, tt);
+    const qc = run(cur, A, tt), qp = prev ? run(prev, Bf, tt) : null; if (qp) layers(qp, 1 - e); layers(qc, e);
+    g.font = `700 ${cs * .5}px "JetBrains Mono", ui-monospace, monospace`; g.textAlign = "center"; g.textBaseline = "middle"; const mr = Math.hypot(cols, rows);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const o = (j * cols + i) * 5;
-      if (!prev) { cell(A, o, i, j, 1); continue; }
-      const L = Math.max(0, Math.min(1, (e * 1.5 - Math.hypot(i - ox * cols, j - oy * rows) / mr) / .5));      // tile-flip wave spreading from the clicked tile
-      if (L < .5) cell(Bf, o, i, j, 1 - 2 * L); else cell(A, o, i, j, 2 * L - 1);
+      if (!prev) { cell(A, o, i, j, 1, 1); continue; }
+      const L = Math.max(0, Math.min(1, (e * 1.5 - Math.hypot(i - ox * cols, j - oy * rows) / mr) / .5));
+      if (L < .5) cell(Bf, o, i, j, 1 - 2 * L, 1); else cell(A, o, i, j, 2 * L - 1, 1);
     }
   }
   function loop(now) {
@@ -2857,7 +2919,7 @@
   }
   function setTheme(id, ev) {
     const t = TH.find(x => x.id === id); if (!t || t === cur) return;
-    prev = reduce ? null : cur; p = 0; cur = t; ox = ev ? ev.clientX / innerWidth : .5; oy = ev ? ev.clientY / innerHeight : .5; apply();
+    prev = reduce ? null : cur; p = 0; cur = t; if (t.dim != null) S.dim = t.dim; ox = ev ? ev.clientX / innerWidth : .5; oy = ev ? ev.clientY / innerHeight : .5; apply();
     if (window.__clawd) window.__clawd("Nice! " + t.n + " ✦");
   }
   const FONTS = [["def", "Default", ""], ["silk", "Pixel", '"Silkscreen"'], ["space", "Space Mono", '"Space Mono"'], ["plex", "Plex Mono", '"IBM Plex Mono"'], ["fira", "Fira Code", '"Fira Code"'], ["cour", "Courier", '"Courier Prime"'], ["kanit", "Kanit", '"Kanit"'], ["sara", "Sarabun", '"Sarabun"'], ["prom", "Prompt", '"Prompt"'], ["gta", "GTA SA", '"GTA Pricedown","Bowlby One"']];
