@@ -8,14 +8,12 @@
 <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAA4ElEQVR42u3asQrCMBAA0Fakzp2FLn5E/3/0I7oUnP0EXR2kJtAz0bxbW0p4vbuEI/0wnB5dw3HoGg8AAAAAaDqOWw+Xcc762OV+DV/w3muSAbX82b2zLDVTNEEAAADYBb4ZW925xG6jBADoAb9xAow6MSqB1gF6U2ElAACAc0BwrOst6b1pOssAAP9YAq+pnVoOMgAAAAAAAAAAAAAAAAAASgEs45x9KamWSF27DGgdIHQgkjv8ePd+9JxQCSiBwCgx5pYBAADs3wNST4M1XpeXAR/CDRFNEAAAAAAAtBtPoZ8qEDiHkU4AAAAASUVORK5CYII=">
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACAUlEQVR42u3dsa6CMBiAUTGkzMwkLDwE7z/yECwkzDwCDroKJja10nNWk6u3/fKHFINVCM1+g4u4WwIEDYIGQYOgETQIGgQNggZBI2gQNAgaBA2CRtAgaBA0CBreqWP/wbkds/jHhm2yuwXukwmNSw4QNAgaBI2gQdCQnTr1GzofzkOqfUh93m1C45IDBA2CBkEjaBA0CBoEDYJG0CBoEDQIGgRNUWpL8J3Y3/f1fXETGgSNoEHQIGgQNAgaQYOgIYnodwrd6eKXPZjQuOQAQYOgQdAIGgQNggZBw4eqEJrdMmBCg6BB0CBoBA2CBkGDoEHQCBoEDYIGQcMBT/A/sSxr0vfr+86im9AgaAQNggZBg6ARtCXgSpxDnzg7F059To0JjaBB0CBoEDQIGkGDoEHQIGgQNIIGQYOgQdAgaAQNggZBg6BB0AgaBA2CBkEjaBA0CBoEDYJG0CBoEDQIGgSNoEHQIGgQNByI/juFczsevj5sk1UvSOoeTGhccoCgQdAgaAQNgobs1JbgaVnWv/4cfd/ZRBMaQYOgQdAgaAQNgoYcOYd+cY5rQoOgQdAgaAQNggZBg6BB0BQl+Z3CsyfpxOIJTXnsgwkNggZBI2gQNAgaBE3xqhCa3TJgQoOgQdAgaAQNggZBg6BB0AgaBA2CBkGDoBE0CBoEDYIGQXN5D6tjLGYSqFFoAAAAAElFTkSuQmCC">
 <script>
-  // Lite mode: ?lite / ?full in the URL force it; otherwise the saved choice (localStorage) is used; default OFF
+  // Lite mode is ALWAYS OFF when the page loads. It only turns on if the URL has ?lite or the visitor presses the LITE button
+  // (?full wins over ?lite). Nothing is restored from localStorage any more.
   (function () {
     const q = new URLSearchParams(location.search);
-    let lite = false;
-    if (q.has("full")) lite = false;
-    else if (q.has("lite")) lite = true;
-    else { try { lite = localStorage.getItem("lite") === "1"; } catch (e) {} }
-    if (lite) document.documentElement.classList.add("lite");
+    if (q.has("lite") && !q.has("full")) document.documentElement.classList.add("lite");
+    try { localStorage.removeItem("lite"); } catch (e) {}   // forget a value saved by older versions
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,13 +60,7 @@
     pointer-events: none;
     z-index: -2;
   }
-  .stars { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
-  .stars span {
-    position: absolute; width: 2px; height: 2px; border-radius: 50%;
-    background: #fff; opacity: .15;
-    animation: twinkle 4s ease-in-out infinite;
-  }
-  @keyframes twinkle { 50% { opacity: .6; } }
+  /* stars are drawn inside the #prism canvas (was 70 animated <span>s = 70 compositor layers) */
 
   /* scanline */
   .scan {
@@ -178,13 +170,14 @@
 
   .bars { display: flex; gap: 3px; align-items: flex-end; height: 24px; }
   .bars i {
-    width: 4px; background: var(--accent); border-radius: 1px;
+    width: 4px; height: 100%; background: var(--accent); border-radius: 1px;
+    transform-origin: 50% 100%; transform: scaleY(.2);
     animation: eq 1s ease-in-out infinite;
   }
   .bars i:nth-child(2) { animation-delay: .2s; }
   .bars i:nth-child(3) { animation-delay: .4s; }
   .bars i:nth-child(4) { animation-delay: .1s; }
-  @keyframes eq { 0%,100% { height: 20%; } 50% { height: 100%; } }
+  @keyframes eq { 0%,100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
 
   .clock { width: 52px; height: 52px; border: 2px solid #3a3a44; border-radius: 50%; position: relative; }
   .clock .h, .clock .m, .clock .s {
@@ -301,7 +294,6 @@
     background: conic-gradient(from var(--angle), var(--accent), var(--accent-2), #ff4d4d, #3a0008, var(--accent));
     background: none; opacity: .5; z-index: -1;
     box-shadow: 0 0 40px 6px rgba(227,23,62,.45), 0 0 90px 10px rgba(122,0,25,.35);
-    will-change: opacity;
     animation: glowPulse 3s ease-in-out infinite;
   }
   @keyframes glowPulse { 50% { opacity: 1; } }
@@ -310,7 +302,6 @@
   .corner {
     position: absolute; width: 22px; height: 22px; z-index: 3; pointer-events: none;
     animation: cornerBlink 2.4s ease-in-out infinite;
-    will-change: opacity, transform;
   }
   .corner::before, .corner::after {
     content: ""; position: absolute; background: var(--accent); border-radius: 2px;
@@ -336,7 +327,7 @@
     
   }
   .card::after {
-    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: 0; z-index: 2; will-change: transform;
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: 0; z-index: 2;
     pointer-events: none;
     background: linear-gradient(105deg, transparent, rgba(255,255,255,.06), transparent);
     animation: sweep 6s ease-in-out infinite;
@@ -345,7 +336,7 @@
 
   .frame { animation: spin 5s linear infinite, float 6s ease-in-out infinite; }
   @keyframes float { 50% { translate: 0 -4px; } }
-  .frame { transform-origin: 50% 50%; will-change: transform; }
+  .frame { transform-origin: 50% 50%; }
 
   body { padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) clamp(28px, 5vw, 56px);
     min-height: 100vh; min-height: 100dvh;
@@ -424,19 +415,18 @@
 
   /* ====== Prismatic particles ====== */
   #prism { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1;
-    transform: translateZ(0); will-change: transform; pointer-events: none; }
+    pointer-events: none; }
   
   .beams {
-    position: fixed; left: 50%; top: 50vh; top: 50lvh; width: 160vmax; height: 160vmax; z-index: -1;
+    position: fixed; left: 50%; top: 50vh; top: 50lvh; width: 136vmax; height: 136vmax; z-index: -1;
     transform: translate(-50%, -50%); pointer-events: none;
     background: conic-gradient(from 0deg,
       transparent 0 8%, rgba(227,23,62,.08) 10%, transparent 13%,
       transparent 30%, rgba(120,0,25,.09) 33%, transparent 36%,
       transparent 55%, rgba(227,23,62,.06) 58%, transparent 61%,
       transparent 78%, rgba(255,80,80,.06) 81%, transparent 84%);
-    will-change: transform;
-    mask-image: radial-gradient(circle, #000 0, transparent 60%);
-    -webkit-mask-image: radial-gradient(circle, #000 0, transparent 60%);
+    mask-image: radial-gradient(circle 67.88vmax at 50% 50%, #000 0, transparent 100%);
+    -webkit-mask-image: radial-gradient(circle 67.88vmax at 50% 50%, #000 0, transparent 100%);
     animation: beamSpin 60s linear infinite;
   }
   @keyframes beamSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -561,7 +551,7 @@
   .info { flex: 1; }
   .player { cursor: pointer; }
   .player:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .player.paused .bars i { animation: none; height: 20%; }
+  .player.paused .bars i { animation: none; transform: scaleY(.2); }
   .player.sp .bars { display: none; }
   /* fixed-size boxes: long titles are cut with "..." instead of stretching the layout */
   .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -580,7 +570,7 @@
   .frame { background: none; animation: float 6s ease-in-out infinite; }
   .ring { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
   .ring i { position: absolute; left: 50%; top: 50%; width: var(--d, 900px); height: var(--d, 900px);
-    margin: calc(var(--d, 900px) / -2) 0 0 calc(var(--d, 900px) / -2); will-change: transform; }
+    margin: calc(var(--d, 900px) / -2) 0 0 calc(var(--d, 900px) / -2); }
   .ring .a { background: conic-gradient(var(--accent), var(--accent-2), #ff4d4d, #3a0008, var(--accent));
     animation: ringspin 5s linear infinite reverse; }
   .ring .b { background: conic-gradient(transparent 0 72%, rgba(255,255,255,.95) 84%, var(--accent) 88%, transparent 92%);
@@ -588,7 +578,8 @@
   @keyframes ringspin { to { transform: rotate(360deg); } }
 
   /* tap effect canvas (sparks, shards) */
-  #trail { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 150; pointer-events: none; }
+  #trail { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 150; pointer-events: none; display: none; }
+  #trail.on { display: block; }
 
   /* FIM title: letters bob in a wave, with a quick RGB glitch every few seconds */
   header h1 { display: block; width: fit-content; margin-inline: auto;
@@ -604,28 +595,26 @@
   @media (prefers-reduced-motion: reduce) { header h1, header h1 .fl, .logo span { animation: none; } }
 
   /* Listening box: reacts to the bass of the mp3 (JS writes --b / --h, 0..1) */
-  .player.beat { transition: none;
-    border-color: rgba(227, 23, 62, calc(.3 + var(--b, 0) * .7));
-    box-shadow: 0 0 calc(var(--b, 0) * 28px) rgba(227, 23, 62, calc(var(--b, 0) * .5)),
-                inset 0 0 calc(var(--b, 0) * 24px) rgba(227, 23, 62, calc(var(--b, 0) * .14)); }
-  .player.beat .thumb { scale: calc(1 + var(--b, 0) * .09); border-color: rgba(227, 23, 62, calc(.2 + var(--b, 0) * .7)); }
-  .player.beat .bars i { animation: none; height: calc(14% + var(--h, 0) * 86%); }
+  .player.beat { transition: none; }
+  .player.beat::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+    box-shadow: 0 0 28px rgba(227, 23, 62, .5), inset 0 0 24px rgba(227, 23, 62, .14);
+    opacity: var(--b, 0); will-change: opacity; }
+  .player.beat .thumb { scale: calc(1 + var(--b, 0) * .09); border-color: rgba(227, 23, 62, calc(.2 + var(--b, 0) * .7)); will-change: scale; }
+  .player.beat .bars i { animation: none; transform: scaleY(calc(.14 + var(--h, 0) * .86)); }
   .player.beat .pbar i { box-shadow: 0 0 calc(var(--b, 0) * 10px) var(--accent); }
-  .lite .player.beat { box-shadow: none; }
+  .lite .player.beat::before { display: none; }
 
 
   /* lite mode: switch off the heaviest effects */
   .lite .beams, .lite .scan, .lite .frame::before, .lite .card::after { display: none; }
-  .lite .stars span, .lite .corner { animation: none; }
-  .lite .stars span { opacity: .4; }
+  .lite .corner { animation: none; }
 
   @media (prefers-reduced-motion: reduce) {
     .frame, .frame::before, .corner, .card::after, .beams { animation: none; }
   }
 
   /* frosted-glass card */
-  .card { background: color-mix(in srgb, var(--card) 66%, transparent);
-    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  .card { background: color-mix(in srgb, var(--card) 66%, transparent); }
 
   /* ====== Type scale (kept last so it wins over the older per-breakpoint sizes) ======
      display: logo > name   |   body: title lines   |   small: sub lines, handles   |   micro: labels, footer, credit */
@@ -682,15 +671,20 @@
   .chip.hot { color: var(--accent); border-color: rgba(227,23,62,.4); }
 
   /* depth layers */
-  .bg-orbs { position: fixed; inset: -10%; z-index: -1; pointer-events: none; will-change: transform;
+  .bg-orbs { position: fixed; inset: -10%; z-index: -1; pointer-events: none;
     background: radial-gradient(40vmax 40vmax at 15% 20%, rgba(227,23,62,.16), transparent 60%), radial-gradient(36vmax 36vmax at 88% 78%, rgba(122,0,25,.3), transparent 60%);
     animation: orbDrift 18s ease-in-out infinite alternate; }
   @keyframes orbDrift { to { translate: 3% 4%; } }
-  .bg-grid { position: fixed; left: -20%; right: -20%; bottom: -8%; height: 55vh; z-index: -1; pointer-events: none; opacity: .45; will-change: transform;
-    background-image: linear-gradient(rgba(227,23,62,.25) 1px, transparent 1px), linear-gradient(90deg, rgba(227,23,62,.25) 1px, transparent 1px);
+  /* the moving horizontal lines are a pseudo-element that slides by exactly one cell (compositor-only);
+     the old version animated background-position, which repainted the whole 3D grid every frame */
+  .bg-grid { position: fixed; left: -20%; right: -20%; bottom: -8%; height: 55vh; z-index: -1; pointer-events: none; opacity: .45; overflow: hidden;
+    background-image: linear-gradient(90deg, rgba(227,23,62,.25) 1px, transparent 1px);
     background-size: 56px 56px; transform: perspective(500px) rotateX(62deg); transform-origin: 50% 100%;
-    -webkit-mask-image: linear-gradient(to top, #000, transparent 85%); mask-image: linear-gradient(to top, #000, transparent 85%); animation: gridMove 3s linear infinite; }
-  @keyframes gridMove { to { background-position: 0 56px, 0 0; } }
+    -webkit-mask-image: linear-gradient(to top, #000, transparent 85%); mask-image: linear-gradient(to top, #000, transparent 85%); }
+  .bg-grid::before { content: ""; position: absolute; left: 0; right: 0; top: -56px; bottom: 0;
+    background-image: linear-gradient(rgba(227,23,62,.25) 1px, transparent 1px); background-size: 56px 56px;
+    animation: gridMove 3s linear infinite; }
+  @keyframes gridMove { to { transform: translateY(56px); } }
   .hud-v { display: none; position: fixed; top: 50%; font-family: "Silkscreen", monospace; font-size: 9px; letter-spacing: .4em; color: var(--dim); writing-mode: vertical-rl; pointer-events: none; }
   .hud-l { left: 16px; transform: translateY(-50%); } .hud-r { right: 16px; transform: translateY(-50%) rotate(180deg); }
   @media (min-width: 1260px) { .hud-v { display: block; } }
@@ -698,7 +692,7 @@
   /* glass tiles */
   .tile { position: relative; min-width: 0; overflow: hidden; padding: clamp(14px, 2vw, 22px); border-radius: 18px;
     background: linear-gradient(155deg, rgba(30,12,18,.7), rgba(10,10,13,.82)); border: 1px solid rgba(255,255,255,.06);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 20px 50px -22px rgba(0,0,0,.85);
     transition: transform .45s cubic-bezier(.2,.8,.2,1), border-color .3s, box-shadow .3s; }
   .tile::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity .35s;
@@ -735,7 +729,9 @@
 
   /* activity */
   .act .thumb::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: scanY 2.4s linear infinite; }
+  .act .thumb { container-type: size; }
   @keyframes scanY { to { top: 100%; } }
+  @supports (height: 1cqh) { @keyframes scanY { to { transform: translateY(100cqh); } } }
 
   /* links */
   .lnk .links { gap: 8px; height: calc(100% - 30px); justify-content: space-between; }
@@ -790,7 +786,7 @@
   .lite .bg-grid { display: none; } .lite .bg-orbs, .lite .orbit, .lite .marq div, .lite .pulse, .lite .act .thumb::after { animation: none; }
   .lite .rv { animation: bootL .5s ease-out var(--d, 0s) backwards; } @keyframes bootL { from { opacity: 0; transform: translateY(14px); } }
   @media (prefers-reduced-motion: reduce) {
-    .rv, .rvs, .bg-orbs, .bg-grid, .orbit, .marq div, .act .thumb::after { animation: none; } .bootline { display: none; }
+    .rv, .rvs, .bg-orbs, .bg-grid, .bg-grid::before, .orbit, .marq div, .act .thumb::after { animation: none; } .bootline { display: none; }
     body .bootlog span, body.in .bootlog span { width: 26ch; animation: none; } .tile, .link::before, .link svg { transition: none; }
   }
 
@@ -825,12 +821,18 @@
   #sw-hud u i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; } #sw-hud.off { opacity: 0; }
   .lite #sw-hud { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .sw-band { position: absolute; left: 0; top: 0; border: 1px dashed #ff5a6e; background: rgba(227,23,62,.1); opacity: 0; will-change: transform; }
+
+  /* ====== PERF: nothing runs behind the click-to-enter screen, nor in a background tab ======
+     everything except #enter starts at the moment of the click (body.in); JS toggles html.tab-hidden on visibilitychange */
+  body:not(.in) > :not(#enter), body:not(.in) > :not(#enter) *,
+  body:not(.in) > :not(#enter)::before, body:not(.in) > :not(#enter)::after,
+  body:not(.in) > :not(#enter) *::before, body:not(.in) > :not(#enter) *::after,
+  html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after { animation-play-state: paused !important; }
 </style>
 </head>
 <body>
 <div class="beams"></div>
 <canvas id="prism"></canvas>
-<div class="stars" id="stars"></div>
 <div class="scan"></div>
 <canvas id="trail"></canvas>
 <canvas id="swarm" aria-hidden="true"></canvas>
@@ -981,15 +983,6 @@
   const pad = n => String(n).padStart(2, "0");
   const fmt = s => `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`;
 
-  const stars = document.getElementById("stars");
-  for (let i = 0; i < 70; i++) {
-    const s = document.createElement("span");
-    s.style.left = Math.random()*100 + "%";
-    s.style.top = Math.random()*100 + "%";
-    s.style.animationDelay = Math.random()*4 + "s";
-    stars.appendChild(s);
-  }
-
   const logo = document.querySelector(".logo");
   logo.textContent = CONFIG.logo;
   document.title = CONFIG.name;
@@ -1007,95 +1000,104 @@
   logo.innerHTML = [...logo.textContent].map((c, i) =>
     `<span style="--i:${i}">${c === " " ? "&nbsp;" : c}</span>`).join("");
 
-  // ====== Prismatic particles ======
-  (() => {
-    const lite = document.documentElement.classList.contains("lite");
+  // ====== Prismatic particles + stars (one canvas) ======
+  // ~30fps, and it only runs while the page has been entered, the tab is in front and the effect is on screen.
+  // Colours are pre-built strings (alpha comes from globalAlpha), so nothing is allocated inside the loop.
+  const PRISM = (() => {
+    const root = document.documentElement, isLite = () => root.classList.contains("lite");
     const cv = document.getElementById("prism"), ctx = cv.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let W, H, dpr, parts = [], mx = 0, my = 0;
+    const STEP = 1000 / 30 - 1.5, TAU = Math.PI * 2, T0 = performance.now();
+    let W = 0, H = 0, parts = [], mx = 0, my = 0, lastW = 0, raf = 0, last = 0, t = 0;
     const rand = (a, b) => a + Math.random() * (b - a);
+    // 70 stars: same random layout and the same 4s twinkle (random start delay) the old <span>s had
+    const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), d: Math.random() * 4 }));
 
     function make() {
-      const r = Math.random();
-      return {
-        type: r < .45 ? "shard" : r < .8 ? "spark" : "dot",
-        x: rand(0, W), y: rand(0, H),
-        vx: rand(-.15, .15), vy: rand(-.35, -.05),
-        size: rand(6, 18), rot: rand(0, Math.PI * 2), vr: rand(-.01, .01),
-        hue: rand(-15, 15), vh: 0, hueBase: 0,
-        depth: rand(.3, 1), phase: rand(0, Math.PI * 2)
-      };
+      const r = Math.random(), h = rand(-15, 15).toFixed(1), type = r < .45 ? 0 : r < .8 ? 1 : 2;   // 0 shard, 1 spark, 2 dot
+      const p = { type, x: rand(0, W), y: rand(0, H), vx: rand(-.15, .15), vy: rand(-.35, -.05),
+        size: rand(6, 18), rot: rand(0, TAU), vr: rand(-.01, .01), depth: rand(.3, 1), phase: rand(0, TAU) };
+      if (type === 0) { p.c1 = `hsl(${h},95%,58%)`; p.c2 = `hsl(${h},100%,70%)`; p.c3 = `hsl(${h},100%,92%)`; }
+      else if (type === 1) { p.c1 = `hsl(${h},100%,80%)`; p.c2 = `hsl(${h},100%,60%)`; }
+      else p.c1 = `hsl(${h},100%,75%)`;
+      return p;
     }
-    let lastW = 0;
-    function resize() {
-      const newW = cv.clientWidth, newH = cv.clientHeight;
-      if (newW === W && newH === H) return;
-      dpr = 1;
-      W = newW; H = newH;
-      cv.width = W * dpr; cv.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (W !== lastW) {
-        lastW = W;
-        const n = lite ? Math.min(45, Math.round(W * H / 20000)) : Math.min(90, Math.round(W * H / 12000));
-        parts = Array.from({ length: n }, make);
+    const count = () => isLite() ? Math.min(45, Math.round(W * H / 20000)) : Math.min(90, Math.round(W * H / 12000));
+    const rebuild = () => { parts = Array.from({ length: count() }, make); };
+
+    function drawStars(now) {
+      const lite = isLite(), tt = (now - T0) / 1000;
+      ctx.fillStyle = "#fff";
+      for (const s of stars) {
+        let a = .15;
+        if (lite) a = .4;
+        else if (!still && tt > s.d) {
+          const u = ((tt - s.d) % 4) / 4, k = u < .5 ? u * 2 : (1 - u) * 2;
+          a = .15 + .45 * k * k * (3 - 2 * k);
+        }
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(s.x * W + 1, s.y * H + 1, 1, 0, TAU); ctx.fill();
       }
+      ctx.globalAlpha = 1;
+    }
+
+    function resize() {
+      const nw = cv.clientWidth, nh = cv.clientHeight;
+      if (nw === W && nh === H) return;
+      W = nw; H = nh; cv.width = W; cv.height = H;
+      if (W !== lastW) { lastW = W; rebuild(); }
+      if (still) drawStars(T0);                        // reduced motion: static stars, nothing else
     }
     addEventListener("resize", resize); resize();
+    addEventListener("litechange", rebuild);
     addEventListener("pointermove", e => {
       if (e.pointerType !== "mouse") return;
       mx = (e.clientX / W - .5); my = (e.clientY / H - .5);
-    });
+    }, { passive: true });
 
-    function shard(p, a) {
-      const s = p.size;
-      const g = `hsla(${p.hue},95%,58%,${a})`;
-      ctx.beginPath();
-      ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * .75, 0); ctx.lineTo(0, s * 1.3); ctx.lineTo(-s * .75, 0); ctx.closePath();
-      ctx.fillStyle = `hsla(${p.hue},100%,70%,${a * .2})`; ctx.fill();
-      ctx.strokeStyle = g; ctx.lineWidth = 1; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -s * 1.3); ctx.lineTo(0, s * 1.3);
-      ctx.strokeStyle = `hsla(${p.hue},100%,92%,${a * .4})`; ctx.stroke();
-    }
-    function spark(p, a) {
-      const s = p.size * .9;
-      ctx.fillStyle = `hsla(${p.hue},100%,80%,${a})`;
-      ctx.beginPath();
-      ctx.moveTo(0, -s); ctx.quadraticCurveTo(0, 0, s, 0); ctx.quadraticCurveTo(0, 0, 0, s);
-      ctx.quadraticCurveTo(0, 0, -s, 0); ctx.quadraticCurveTo(0, 0, 0, -s); ctx.fill();
-      ctx.fillStyle = `hsla(${p.hue},100%,60%,${a * .15})`;
-      ctx.beginPath(); ctx.arc(0, 0, s * .7, 0, Math.PI * 2); ctx.fill();
-    }
-    function dot(p, a) {
-      ctx.fillStyle = `hsla(${p.hue},100%,75%,${a})`;
-      ctx.beginPath(); ctx.arc(0, 0, p.size * .18, 0, Math.PI * 2); ctx.fill();
-    }
-
-    let t = 0, last = 0;
-    function frame(now = 0) {
-      if (!still) requestAnimationFrame(frame);
-      if (!document.body.classList.contains("in")) return;
-      if (now - last < 33) return;
-      last = now;
-      t += 1.5;
+    function frame(now) {
+      raf = requestAnimationFrame(frame);
+      if (now - last < STEP) return;
+      last = now; t += 1.5;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      ctx.lineWidth = 1;
       for (const p of parts) {
-        if (!still) {
-          p.x += p.vx * p.depth * 1.5; p.y += p.vy * p.depth * 1.5;
-          p.rot += p.vr; p.hue = (p.hue + p.vh) % 360;
-          if (p.y < -30) { p.y = H + 30; p.x = rand(0, W); }
-          if (p.x < -30) p.x = W + 30; if (p.x > W + 30) p.x = -30;
+        p.x += p.vx * p.depth * 1.5; p.y += p.vy * p.depth * 1.5; p.rot += p.vr;
+        if (p.y < -30) { p.y = H + 30; p.x = rand(0, W); }
+        if (p.x < -30) p.x = W + 30; if (p.x > W + 30) p.x = -30;
+        const tw = .5 + .5 * Math.sin(t * .03 + p.phase), d = p.depth;
+        const a = (p.type === 1 ? .35 + .6 * tw : .4 + .5 * tw) * (.5 + .5 * d);
+        const c = Math.cos(p.rot) * d, s = Math.sin(p.rot) * d;
+        ctx.setTransform(c, s, -s, c, p.x - mx * 40 * d, p.y - my * 40 * d);      // translate + rotate + scale in one call
+        if (p.type === 0) {                                                       // shard
+          const z = p.size;
+          ctx.beginPath(); ctx.moveTo(0, -z * 1.3); ctx.lineTo(z * .75, 0); ctx.lineTo(0, z * 1.3); ctx.lineTo(-z * .75, 0); ctx.closePath();
+          ctx.globalAlpha = a * .2; ctx.fillStyle = p.c2; ctx.fill();
+          ctx.globalAlpha = a; ctx.strokeStyle = p.c1; ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, -z * 1.3); ctx.lineTo(0, z * 1.3);
+          ctx.globalAlpha = a * .4; ctx.strokeStyle = p.c3; ctx.stroke();
+        } else if (p.type === 1) {                                                // spark
+          const z = p.size * .9;
+          ctx.globalAlpha = a; ctx.fillStyle = p.c1;
+          ctx.beginPath();
+          ctx.moveTo(0, -z); ctx.quadraticCurveTo(0, 0, z, 0); ctx.quadraticCurveTo(0, 0, 0, z);
+          ctx.quadraticCurveTo(0, 0, -z, 0); ctx.quadraticCurveTo(0, 0, 0, -z); ctx.fill();
+          ctx.globalAlpha = a * .15; ctx.fillStyle = p.c2;
+          ctx.beginPath(); ctx.arc(0, 0, z * .7, 0, TAU); ctx.fill();
+        } else {                                                                  // dot
+          ctx.globalAlpha = a; ctx.fillStyle = p.c1;
+          ctx.beginPath(); ctx.arc(0, 0, p.size * .18, 0, TAU); ctx.fill();
         }
-        const tw = .5 + .5 * Math.sin(t * .03 + p.phase);
-        const a = (p.type === "spark" ? .35 + .6 * tw : .4 + .5 * tw) * (.5 + .5 * p.depth);
-        ctx.save();
-        ctx.translate(p.x - mx * 40 * p.depth, p.y - my * 40 * p.depth);
-        ctx.rotate(p.rot);
-        ctx.scale(p.depth, p.depth);
-        if (p.type === "shard") shard(p, a); else if (p.type === "spark") spark(p, a); else dot(p, a);
-        ctx.restore();
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawStars(now);
     }
-    frame();
+    const entered = () => document.body.classList.contains("in");
+    function start() { if (raf || still || document.hidden || !entered()) return; last = 0; raf = requestAnimationFrame(frame); }
+    function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
+    return { start, stop };
   })();
 
   const card = document.querySelector(".card");
@@ -1110,7 +1112,7 @@
     if (!lq) { lq = true; requestAnimationFrame(() => { lq = false; moveLight(lx, ly); }); }
   });
 
-  // ====== Lite mode toggle (saved in localStorage; ?lite / ?full in the URL still force it) ======
+  // ====== Lite mode toggle (always OFF at load; ?lite in the URL or this button turns it on for the session) ======
   (() => {
     const btn = document.getElementById("lite-toggle"), root = document.documentElement;
     const label = () => {
@@ -1120,8 +1122,8 @@
     };
     btn.addEventListener("click", e => {
       e.stopPropagation();
-      const on = root.classList.toggle("lite");
-      try { localStorage.setItem("lite", on ? "1" : "0"); } catch (err) {}
+      root.classList.toggle("lite");     // session only: the next page load starts with Lite OFF again
+      dispatchEvent(new Event("litechange"));
       label();
     });
     label();
@@ -1133,6 +1135,7 @@
     weekday: "short", day: "numeric", month: "short", hourCycle: "h23"
   });
   function tick() {
+    if (document.hidden && tick.y) return;          // nobody is looking: skip the DOM writes (uptime is derived from Date.now())
     const now = new Date();
     const parts = Object.fromEntries(dtf.formatToParts(now).map(p => [p.type, p.value]));
     const h = +parts.hour, m = +parts.minute, s = +parts.second;
@@ -1221,15 +1224,11 @@
   }
   loadDiscord();
   connectLanyard();
-  setInterval(() => { if (!wsOpen) loadDiscord(); }, 10000);
-
-  // Size the rotating border so it always covers the frame
-  const frameEl = document.querySelector(".frame"), ringEl = document.querySelector(".ring");
-  const sizeRing = () => {
-    const r = frameEl.getBoundingClientRect();
-    ringEl.style.setProperty("--d", Math.ceil(Math.hypot(r.width, r.height)) + "px");
-  };
-  new ResizeObserver(sizeRing).observe(frameEl); sizeRing();
+  setInterval(() => { if (!wsOpen && !document.hidden) loadDiscord(); }, 10000);
+  document.addEventListener("visibilitychange", () => {
+    document.documentElement.classList.toggle("tab-hidden", document.hidden);   // pauses every CSS animation
+    if (!document.hidden) { tick.y = false; tick(); updateSp(); }
+  });
 
   // Music player
   const $ = id => document.getElementById(id);
@@ -1288,8 +1287,9 @@
       player.setAttribute("aria-label", "Play or pause music");
     }
     renderEmbed();
+    if (typeof BASS !== "undefined" && BASS.wake) BASS.wake();
   }
-  setInterval(updateSp, 1000);
+  setInterval(() => { if (!document.hidden) updateSp(); }, 1000);
 
   const toggle = () => {
     if (sp) { embedOpen = !embedOpen; if (embedOpen) audio.pause(); renderEmbed(); return; }
@@ -1309,25 +1309,27 @@
   $("vol").addEventListener("input", e => audio.volume = e.target.value);
 
   // ====== Tap effect: energy sparks and prism shards ======
+  // The canvas only exists on screen (and in memory) while a burst is alive; each frame only clears the area that was drawn.
   (() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const lite = document.documentElement.classList.contains("lite");
     const cv = document.getElementById("trail"), ctx = cv.getContext("2d");
-    let W = 0, H = 0;
-    const size = () => {
+    let W = innerWidth, H = innerHeight, sized = false, releaseT = 0;
+    const fit = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
       W = innerWidth; H = innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); sized = true;
     };
-    size(); addEventListener("resize", size);
+    const release = () => { if (running) return; cv.width = cv.height = 1; sized = false; };   // give the big buffer back when idle
+    addEventListener("resize", () => { if (sized) fit(); });
 
-    const TAU = Math.PI * 2, rnd = Math.random;
+    const TAU = Math.PI * 2, rnd = Math.random, PAD = 24;
     const PAL = ["227,23,62", "255,90,110", "255,150,160", "255,255,255"];
     const sparks = [], shards = [];
-    let running = false, prev = 0;
+    let running = false, prev = 0, raf = 0, dirty = false, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
 
     function burst(x, y) {
+      const lite = document.documentElement.classList.contains("lite");
       const n = lite ? 12 : 22;
       for (let i = 0; i < n; i++) {
         const a = i / n * TAU + (rnd() - 0.5) * 0.35, sp = 140 + rnd() * 230;
@@ -1340,14 +1342,27 @@
         shards.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: rnd() * TAU, vr: (rnd() - 0.5) * 9,
           size: 4 + rnd() * 6, life: 0.7 + rnd() * 0.6, age: 0 });
       }
-      if (!running) { running = true; prev = performance.now(); requestAnimationFrame(frame); }
+      if (!running && !document.hidden) {
+        running = true; clearTimeout(releaseT);
+        if (!sized) fit();
+        cv.classList.add("on"); dirty = false;
+        prev = performance.now(); raf = requestAnimationFrame(frame);
+      }
+    }
+
+    function idle() {
+      running = false; raf = 0; dirty = false;
+      ctx.clearRect(0, 0, W, H); cv.classList.remove("on");
+      releaseT = setTimeout(release, 4000);
     }
 
     function frame(now) {
+      raf = 0;
       const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
-      ctx.clearRect(0, 0, W, H);
+      if (dirty) ctx.clearRect(bx0, by0, bx1 - bx0, by1 - by0);        // only the part that was drawn last frame
       ctx.globalCompositeOperation = "lighter";
       ctx.lineCap = "round"; ctx.lineJoin = "round";
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
 
       for (let i = sparks.length - 1; i >= 0; i--) {           // sparks fly out, curl and leave streaks
         const p = sparks[i]; p.age += dt;
@@ -1355,6 +1370,8 @@
         const k = 1 - p.age / p.life, cs = Math.cos(p.spin * dt), sn = Math.sin(p.spin * dt), drag = 1 - 2.2 * dt;
         const vx = (p.vx * cs - p.vy * sn) * drag, vy = (p.vx * sn + p.vy * cs) * drag;
         p.vx = vx; p.vy = vy; p.px = p.x; p.py = p.y; p.x += vx * dt; p.y += vy * dt;
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+        if (p.px < x0) x0 = p.px; if (p.px > x1) x1 = p.px; if (p.py < y0) y0 = p.py; if (p.py > y1) y1 = p.py;
         ctx.fillStyle = "rgba(" + p.c + "," + (k * 0.16).toFixed(3) + ")";
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 4 * k + 1, 0, TAU); ctx.fill();
         ctx.strokeStyle = "rgba(" + p.c + "," + (k * 0.95).toFixed(3) + ")";
@@ -1367,6 +1384,7 @@
         if (s.age >= s.life) { shards.splice(i, 1); continue; }
         const k = 1 - s.age / s.life, drag = 1 - 2.4 * dt;
         s.vx *= drag; s.vy *= drag; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += s.vr * dt;
+        if (s.x < x0) x0 = s.x; if (s.x > x1) x1 = s.x; if (s.y < y0) y0 = s.y; if (s.y > y1) y1 = s.y;
         ctx.beginPath();
         for (let j = 0; j < 3; j++) {
           const a = s.rot + j * TAU / 3, px = s.x + Math.cos(a) * s.size, py = s.y + Math.sin(a) * s.size;
@@ -1377,9 +1395,18 @@
         ctx.strokeStyle = "rgba(255,130,145," + (k * 0.9).toFixed(3) + ")"; ctx.lineWidth = 1.2; ctx.stroke();
       }
 
-      if (sparks.length || shards.length) requestAnimationFrame(frame);
-      else { running = false; ctx.clearRect(0, 0, W, H); }
+      if (sparks.length || shards.length) {
+        dirty = x0 <= x1;
+        if (dirty) { bx0 = Math.max(0, Math.floor(x0 - PAD)); by0 = Math.max(0, Math.floor(y0 - PAD)); bx1 = Math.min(W, Math.ceil(x1 + PAD)); by1 = Math.min(H, Math.ceil(y1 + PAD)); }
+        raf = requestAnimationFrame(frame);
+      } else idle();
     }
+
+    // tab hidden: drop the effect right away instead of keeping a loop alive
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden || !running) return;
+      cancelAnimationFrame(raf); sparks.length = 0; shards.length = 0; idle();
+    });
 
     addEventListener("pointerdown", e => burst(e.clientX, e.clientY), { passive: true });
   })();
@@ -1387,7 +1414,7 @@
   // ====== Bass reactive visuals ======
   // The mp3 is decoded once (off the audio path, so playback is never touched), reduced to a low-frequency
   // loudness curve, and then read at audio.currentTime every frame.
-  const BASS = { env: null, fps: 60 };
+  const BASS = { env: null, fps: 60, wake: null };
   async function analyseBass(src) {
     const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const res = await fetch(src);
@@ -1400,8 +1427,9 @@
     const c0 = ab.getChannelData(0), c1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : c0;
     const sr = ab.sampleRate, hop = Math.max(1, Math.round(sr / 60)), n = Math.floor(ab.length / hop);
     const raw = new Float32Array(n), a = 1 - Math.exp(-2 * Math.PI * 150 / sr);   // ~150 Hz low-pass, twice
-    let y1 = 0, y2 = 0;
+    let y1 = 0, y2 = 0, slice = performance.now();
     for (let i = 0; i < n; i++) {
+      if ((i & 63) === 0 && performance.now() - slice > 6) { await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }   // never hog the main thread
       let sum = 0;
       for (let j = i * hop, e = j + hop; j < e; j++) {
         y1 += a * ((c0[j] + c1[j]) * 0.5 - y1); y2 += a * (y1 - y2); sum += y2 * y2;
@@ -1421,7 +1449,7 @@
     return { env, fps };
   }
   if (CONFIG.music.src) setTimeout(() => analyseBass(CONFIG.music.src)
-    .then(r => { BASS.env = r.env; BASS.fps = r.fps; })
+    .then(r => { BASS.env = r.env; BASS.fps = r.fps; if (BASS.wake) BASS.wake(); })
     .catch(e => console.warn("bass analysis failed", e)), 600);
 
   (() => {
@@ -1433,25 +1461,36 @@
       return e[i < 0 ? 0 : i >= e.length ? e.length - 1 : i];
     };
     const put = (el, name, v) => el.style.setProperty(name, v.toFixed(3));
-    let live = false;
-    (function frame() {
-      requestAnimationFrame(frame);
-      const on = !!BASS.env && !sp && !audio.paused && !audio.ended;
-      if (!on) {
-        if (live) {
-          live = false;
-          player.classList.remove("beat");
-          [player, ...bars].forEach(el => { el.style.removeProperty("--b"); el.style.removeProperty("--h"); });
-        }
-        return;
-      }
+    const lastB = { b: -1, h: [-1, -1, -1, -1] };
+    let raf = 0, live = false, seen = true;
+    // the loop exists only while it has something to show: mp3 playing, analysis ready, tab in front, box on screen
+    const active = () => !!BASS.env && !sp && !audio.paused && !audio.ended && !document.hidden && seen;
+    function stopFx() {
+      if (!live) return;
+      live = false; lastB.b = -1; lastB.h.fill(-1);
+      player.classList.remove("beat");
+      [player, ...bars].forEach(el => { el.style.removeProperty("--b"); el.style.removeProperty("--h"); });
+    }
+    function frame() {
+      raf = 0;
+      if (!active()) { stopFx(); return; }
+      raf = requestAnimationFrame(frame);
       if (!live) { live = true; player.classList.add("beat"); }
       const t = audio.currentTime + sync, b = at(t);
-      put(player, "--b", b);
-      bars.forEach((el, i) => put(el, "--h", Math.pow(at(t - i * 0.05), 0.8)));
-    })();
+      if (Math.abs(b - lastB.b) > .002) { lastB.b = b; put(player, "--b", b); }          // skip style writes that change nothing
+      bars.forEach((el, i) => {
+        const h = Math.pow(at(t - i * 0.05), 0.8);
+        if (Math.abs(h - lastB.h[i]) > .002) { lastB.h[i] = h; put(el, "--h", h); }
+      });
+    }
+    const wake = () => { if (!raf) { if (active()) raf = requestAnimationFrame(frame); else stopFx(); } };
+    BASS.wake = wake;
+    audio.addEventListener("play", wake); audio.addEventListener("playing", wake);
+    document.addEventListener("visibilitychange", wake);
+    if ("IntersectionObserver" in window)
+      new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; wake(); }).observe(player);
+    wake();
   })();
-
 
   // Click-to-enter screen (browsers only allow audio after a click)
   const enter = $("enter");
@@ -1572,36 +1611,48 @@
         geometry(t);
         const yaw = 0.4 + 0.32 * tYaw, cy = Math.cos(yaw), sy = Math.sin(yaw);
         const SCALE = g.sk * g.W, CY = 0.58 * g.H, cols = g.cols, rows = g.rows;
+        // everything the inner loop needs, hoisted out of it
+        const cd1 = CAMD[1], cd2 = CAMD[2], cu1 = CAMUP[1], cu2 = CAMUP[2];
+        const lx = LN[0], ly = LN[1], lz = LN[2], hx = HALF[0], hy = HALF[1], hz = HALF[2];
+        const L = g.L, C = g.C, D = g.D, F = g.F, P = g.P, icw = 1 / g.cw, ich = 1 / g.ch, hw = g.W / 2;
+        const blowing = tb > 0;                     // before the click nothing blows away: skip all of that maths
         for (let i = 0; i < N; i++) {
-          const j = i * 3, tau = Math.max(0, tb - DEL[i]), brk = Math.max(0, tau - 0.3), pid = PID[i];
-          if (brk > 0 && pid % 9 !== 0) continue;                          // most petal pieces vanish as they scatter
-          const fade = Math.min(1, Math.max(0, 1 - tau / 1.5));
-          if (fade <= 0) continue;
-          let x = POS[j] * s, y = POS[j + 1] * s, z = POS[j + 2] * s;
+          const j = i * 3, pid = PID[i];
+          let tau = 0, brk = 0, fade = 1;
+          if (blowing) {
+            tau = Math.max(0, tb - DEL[i]); brk = Math.max(0, tau - 0.3);
+            if (brk > 0 && pid % 9 !== 0) continue;                        // most petal pieces vanish as they scatter
+            fade = Math.min(1, Math.max(0, 1 - tau / 1.5));
+            if (fade <= 0) continue;
+          }
+          const x = POS[j] * s, y = POS[j + 1] * s, z = POS[j + 2] * s;
           let X = cy * x - sy * y, Y = sy * x + cy * y, Z = z;
-          const t2 = tau * tau * 1.5, jb = Math.pow(brk, 1.5) * 0.9;
-          X += WIND[0] * t2 + JIT[j] * jb; Y += WIND[1] * t2 + JIT[j + 1] * jb;
-          Z += WIND[2] * t2 + JIT[j + 2] * jb + 0.1 * Math.sin(tau * 5 + pid % 7) * brk;
-          const depth = Y * CAMD[1] + Z * CAMD[2];
+          if (blowing) {
+            const t2 = tau * tau * 1.5, jb = Math.pow(brk, 1.5) * 0.9;
+            X += WIND[0] * t2 + JIT[j] * jb; Y += WIND[1] * t2 + JIT[j + 1] * jb;
+            Z += WIND[2] * t2 + JIT[j + 2] * jb + 0.1 * Math.sin(tau * 5 + pid % 7) * brk;
+          }
+          const depth = Y * cd1 + Z * cd2;
           const k = 5 / (5 - depth);
-          const c = Math.floor((g.W / 2 + X * k * SCALE) / g.cw), r = Math.floor((CY - (Y * CAMUP[1] + Z * CAMUP[2]) * k * SCALE) / g.ch);
+          const c = Math.floor((hw + X * k * SCALE) * icw), r = Math.floor((CY - (Y * cu1 + Z * cu2) * k * SCALE) * ich);
           if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
           const cell = r * cols + c;
-          if (depth <= g.D[cell]) continue;
+          if (depth <= D[cell]) continue;                                  // hidden behind something nearer: no lighting needed
           let nx = NRM[j], ny = NRM[j + 1], nzv = NRM[j + 2];
           const rx = cy * nx - sy * ny, ry = sy * nx + cy * ny;
           nx = rx; ny = ry;
-          let nd = ny * CAMD[1] + nzv * CAMD[2];
+          let nd = ny * cd1 + nzv * cd2;
           if (nd < 0) { nx = -nx; ny = -ny; nzv = -nzv; nd = -nd; }
-          const diff = Math.max(0, nx * LN[0] + ny * LN[1] + nzv * LN[2]);
-          const spec = Math.pow(Math.max(0, nx * HALF[0] + ny * HALF[1] + nzv * HALF[2]), 24);
+          const diff = Math.max(0, nx * lx + ny * ly + nzv * lz);
+          const sh = Math.max(0, nx * hx + ny * hy + nzv * hz), s2 = sh * sh, s4 = s2 * s2, s8 = s4 * s4;
+          const spec = s8 * s8 * s8;                                       // sh ** 24 without Math.pow
           const lum = (0.25 + 0.95 * diff + 0.3 * (1 - nd) * (1 - nd)) * (0.35 + 0.65 * AO[i]);
           const dof = (0.55 + 0.45 * Math.min(1, Math.max(0, (depth + 0.8) / 1.6))) * fade;
-          g.D[cell] = depth; g.F[cell] = brk > 0 ? 1 : 0; g.P[cell] = pid;
-          g.L[cell] = Math.min(1, Math.max(0, (lum + 0.45 * spec) * dof));
-          g.C[cell * 3] = (COL[j] * lum * 1.2 + 0.45 * spec) * dof;
-          g.C[cell * 3 + 1] = (COL[j + 1] * lum * 1.2 + 0.45 * spec) * dof;
-          g.C[cell * 3 + 2] = (COL[j + 2] * lum * 1.2 + 0.45 * spec) * dof;
+          D[cell] = depth; F[cell] = brk > 0 ? 1 : 0; P[cell] = pid;
+          L[cell] = Math.min(1, Math.max(0, (lum + 0.45 * spec) * dof));
+          C[cell * 3] = (COL[j] * lum * 1.2 + 0.45 * spec) * dof;
+          C[cell * 3 + 1] = (COL[j + 1] * lum * 1.2 + 0.45 * spec) * dof;
+          C[cell * 3 + 2] = (COL[j + 2] * lum * 1.2 + 0.45 * spec) * dof;
         }
         return true;
       }
@@ -1620,8 +1671,9 @@
   const RAMP = ".:;=+*xo%#&@", GLITCH = "01<>{}[]#$%&*+=?!ABXZ", MESSAGE = "let it bloom ", LETTERS = "letitbloom";
   let blowAt = -1, lastRose = -1;
   let sim = null, G = null, fs = 10, dpr = 1, SETTLE = null, firstOn = null;
-  const colCache = new Map();
-  const cssRgb = (r, g, b) => { const k = (r << 16) | (g << 8) | b; let s = colCache.get(k); if (!s) { s = "rgb(" + r + "," + g + "," + b + ")"; colCache.set(k, s); } return s; };
+  // colours are quantised to steps of 10 (0..25 per channel), so a 26*26*26 table holds every possible css string
+  const LUT = new Array(26 * 26 * 26), HEAD = new Int32Array(26 * 26 * 26).fill(-1), USED = new Int32Array(26 * 26 * 26);
+  const lutCss = key => LUT[key] || (LUT[key] = "rgb(" + ((key / 676 | 0) * 10) + "," + ((((key / 26) | 0) % 26) * 10) + "," + ((key % 26) * 10) + ")");
 
   function layoutRose() {
     const vw = innerWidth, vh = innerHeight, short = vh <= 520, narrow = vw < 600, asp = narrow ? 1.3 : 1.5;
@@ -1633,7 +1685,8 @@
     const W = cols * cw, H = rows * ch, n = cols * rows;
     roseEl.style.width = W + "px"; roseEl.style.height = H + "px";
     roseEl.width = Math.round(W * dpr); roseEl.height = Math.round(H * dpr);
-    G = { sk: narrow ? 0.47 : 0.40, cols, rows, cw, ch, W, H, L: new Float32Array(n), C: new Float32Array(n * 3), D: new Float32Array(n), F: new Uint8Array(n), P: new Int32Array(n) };
+    G = { sk: narrow ? 0.47 : 0.40, cols, rows, cw, ch, W, H, L: new Float32Array(n), C: new Float32Array(n * 3), D: new Float32Array(n), F: new Uint8Array(n), P: new Int32Array(n),
+      NEXT: new Int32Array(n), CHR: new Array(n) };
     SETTLE = new Float32Array(n).map(() => 0.12 + Math.random() * 0.5);
     firstOn = new Float32Array(n).fill(Infinity);
     if (!sim) { const small = roseLite || vw < 600; sim = ROSE.create(small ? 46 : 80, small ? 32 : 56, small ? 1400 : 2600); }
@@ -1642,38 +1695,48 @@
 
   let lastT = 0;
   function paintRose(t, tYaw, tb) {
-    const { cols, rows, cw, ch, L, C, D, F, P } = G;
+    const { cols, rows, cw, ch, L, C, D, F, P, NEXT, CHR } = G;
     rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     rctx.clearRect(0, 0, G.W, G.H);
     rctx.font = '700 ' + fs + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
     rctx.textBaseline = "top";
     if (t < lastT) firstOn.fill(Infinity);
     lastT = t;
-    if (sim.raster(t, tYaw, tb, G)) {
-      const n = cols * rows;
-      for (let i = 0; i < n; i++) {
-        if (!(L[i] > 0.03)) { firstOn[i] = Infinity; continue; }
-        if (firstOn[i] === Infinity) firstOn[i] = t;
-        // silhouette edges get line characters that follow the outline
-        const x = i % cols, y = (i / cols) | 0;
-        const f = D[i], nr = x + 1 < cols && L[i + 1] > 0.03 ? D[i + 1] : -3, nl = x > 0 && L[i - 1] > 0.03 ? D[i - 1] : -3;
-        const nd = y + 1 < rows && L[i + cols] > 0.03 ? D[i + cols] : -3, nu = y > 0 && L[i - cols] > 0.03 ? D[i - cols] : -3;
-        const jump = Math.max(Math.abs(f - nr), Math.abs(f - nl), Math.abs(f - nd), Math.abs(f - nu));
-        const edge = !F[i] && jump > 0.35 && (jump > 2.0 || f >= Math.max(nr, nl, nd, nu));
-        let chr;
-        if (F[i]) chr = LETTERS[P[i] % LETTERS.length];
-        else if (edge) {
-          const a = ((Math.atan2(-((nr - nl) / cw), -((nd - nu) / ch)) * 180 / Math.PI) % 180 + 180) % 180;
-          chr = (a < 22.5 || a >= 157.5) ? "-" : a < 67.5 ? "/" : a < 112.5 ? "|" : "\\";
-        } else chr = L[i] > 0.86 ? MESSAGE[i % MESSAGE.length] : RAMP[Math.min(RAMP.length - 1, (L[i] * (RAMP.length - 1)) | 0)];
-        let r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
-        if (edge) { r = r * 1.25 + 0.06; g = g * 1.25 + 0.06; b = b * 1.25 + 0.06; }
-        if (t < 5.5 && t - firstOn[i] < SETTLE[i]) { chr = GLITCH[(Math.random() * GLITCH.length) | 0]; r = r * 0.5 + 0.45; g = g * 0.5 + 0.45; b = b * 0.5 + 0.45; }
-        r = ((Math.min(1, Math.max(0, r)) * 255) / 10 | 0) * 10; g = ((Math.min(1, Math.max(0, g)) * 255) / 10 | 0) * 10; b = ((Math.min(1, Math.max(0, b)) * 255) / 10 | 0) * 10;
-        if (!(r | g | b)) continue;
-        rctx.fillStyle = cssRgb(r, g, b);
-        rctx.fillText(chr, x * cw, y * ch);
-      }
+    if (!sim.raster(t, tYaw, tb, G)) return;
+    const n = cols * rows, glitching = t < 5.5;
+    let used = 0;
+    // pass 1: decide the glyph and the (quantised) colour of every lit cell, chained into one list per colour
+    for (let i = 0; i < n; i++) {
+      if (!(L[i] > 0.03)) { firstOn[i] = Infinity; continue; }
+      if (firstOn[i] === Infinity) firstOn[i] = t;
+      // silhouette edges get line characters that follow the outline
+      const x = i % cols, y = (i / cols) | 0;
+      const f = D[i], nr = x + 1 < cols && L[i + 1] > 0.03 ? D[i + 1] : -3, nl = x > 0 && L[i - 1] > 0.03 ? D[i - 1] : -3;
+      const nd = y + 1 < rows && L[i + cols] > 0.03 ? D[i + cols] : -3, nu = y > 0 && L[i - cols] > 0.03 ? D[i - cols] : -3;
+      const jump = Math.max(Math.abs(f - nr), Math.abs(f - nl), Math.abs(f - nd), Math.abs(f - nu));
+      const edge = !F[i] && jump > 0.35 && (jump > 2.0 || f >= Math.max(nr, nl, nd, nu));
+      let chr;
+      if (F[i]) chr = LETTERS[P[i] % LETTERS.length];
+      else if (edge) {
+        const a = ((Math.atan2(-((nr - nl) / cw), -((nd - nu) / ch)) * 180 / Math.PI) % 180 + 180) % 180;
+        chr = (a < 22.5 || a >= 157.5) ? "-" : a < 67.5 ? "/" : a < 112.5 ? "|" : "\\";
+      } else chr = L[i] > 0.86 ? MESSAGE[i % MESSAGE.length] : RAMP[Math.min(RAMP.length - 1, (L[i] * (RAMP.length - 1)) | 0)];
+      let r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
+      if (edge) { r = r * 1.25 + 0.06; g = g * 1.25 + 0.06; b = b * 1.25 + 0.06; }
+      if (glitching && t - firstOn[i] < SETTLE[i]) { chr = GLITCH[(Math.random() * GLITCH.length) | 0]; r = r * 0.5 + 0.45; g = g * 0.5 + 0.45; b = b * 0.5 + 0.45; }
+      const ri = (Math.min(1, Math.max(0, r)) * 255) / 10 | 0, gi = (Math.min(1, Math.max(0, g)) * 255) / 10 | 0, bi = (Math.min(1, Math.max(0, b)) * 255) / 10 | 0;
+      if (!(ri | gi | bi)) continue;
+      const key = (ri * 26 + gi) * 26 + bi;
+      CHR[i] = chr;
+      if (HEAD[key] < 0) USED[used++] = key;
+      NEXT[i] = HEAD[key]; HEAD[key] = i;
+    }
+    // pass 2: one fillStyle per colour, then every glyph of that colour
+    for (let u = 0; u < used; u++) {
+      const key = USED[u];
+      rctx.fillStyle = lutCss(key);
+      for (let i = HEAD[key]; i >= 0; i = NEXT[i]) rctx.fillText(CHR[i], (i % cols) * cw, ((i / cols) | 0) * ch);
+      HEAD[key] = -1;
     }
   }
   function finishBloom() {
@@ -1698,10 +1761,12 @@
     }, 300 + i * 650));
     paintRose(0, 0, -1);
   } else {
-    const t0 = performance.now() + 350;                 // short beat before it starts
-    (function tick(now) {
-      if (!enter.isConnected) return;
-      if (now - lastRose >= (roseLite ? 66 : innerWidth < 600 ? 42 : 33)) {
+    let t0 = performance.now() + 350, rafR = 0;         // short beat before it starts
+    let hiddenAt = document.hidden ? performance.now() : 0;
+    function roseTick(now) {
+      rafR = 0;
+      if (!enter.isConnected || document.hidden) return;       // enter screen gone or tab in the background: loop stops
+      if (now - lastRose >= (roseLite ? 66 : innerWidth < 600 ? 42 : 33) - 1.5) {   // ~30fps (24 on phones, 15 in lite)
         lastRose = now;
         const ts = Math.max(0, (now - t0) / 1000 * SPEED);
         const tb = blowAt < 0 ? 0 : (now - blowAt) / 1000;
@@ -1709,8 +1774,15 @@
         waitBar.style.transform = "scaleX(" + Math.min(ts / BLOOM_T, 1).toFixed(3) + ")";
         if (ts >= BLOOM_T) finishBloom();
       }
-      requestAnimationFrame(tick);
-    })(performance.now());
+      rafR = requestAnimationFrame(roseTick);
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!enter.isConnected) return;
+      if (document.hidden) { hiddenAt = performance.now(); if (rafR) { cancelAnimationFrame(rafR); rafR = 0; } return; }
+      if (hiddenAt) { const d = performance.now() - hiddenAt; hiddenAt = 0; t0 += d; if (blowAt >= 0) blowAt += d; }   // the scene waits for you
+      if (!rafR) rafR = requestAnimationFrame(roseTick);
+    });
+    if (!document.hidden) rafR = requestAnimationFrame(roseTick);
   }
 
   function go() {
@@ -1719,6 +1791,7 @@
     blowAt = performance.now();                         // petals blow away while the screen fades
     enter.classList.add("hide");
     document.body.classList.add("in");
+    PRISM.start();                                      // particles + stars only start once the enter screen is leaving
     SWARM.run();                                        // swarm rebuild, in sync with the #enter fade
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
