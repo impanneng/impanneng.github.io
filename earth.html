@@ -13,7 +13,12 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 /* safe-area: keep the canvas clear of notches and home bars */
 #stage{position:fixed;inset:0;box-sizing:border-box;background:var(--bg);
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
-canvas{display:block;width:100%;height:100%}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas:active{cursor:grabbing}
+#reset{position:fixed;right:12px;top:calc(34px + env(safe-area-inset-top,0px));z-index:3;width:34px;height:34px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(15,18,24,.7);color:#9fe3b4;
+  font:16px/1 ui-monospace,Menlo,Consolas,monospace;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s}
+#reset.on{opacity:1;pointer-events:auto}
 #credit{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top,0px));
   font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--fg);opacity:.7;pointer-events:none}
 #credit b{font-weight:normal;color:transparent;
@@ -73,7 +78,9 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <div id="stage"><canvas id="cv"></canvas></div>
-<div id="credit">art by <b>@impanneng</b> · earth remix · click or press Space to replay</div>
+<div id="credit">art by <b>@impanneng</b> · earth remix · tap the earth = ripple · drag = rotate · Space = replay</div>
+
+<button id="reset" title="Reset view" aria-label="Reset view">⟲</button>
 
 <div id="codewin" aria-label="Source code">
   <div id="titlebar">
@@ -95,7 +102,8 @@ const CFG = {
   DURATION: 14,          // length of one loop (seconds)
   GROW_T: 1.0,           // earth starts growing / scanning in
   MOON_T: 3.0,           // moon and satellite appear
-  BLOW_T: 11.0,          // finale: everything swirls into a vortex and collapses
+  METEOR_T: 7.9,         // finale: a meteor appears and streaks towards the earth
+  IMPACT_T: 9.4,         // the meteor hits, the earth cracks into shards and explodes
   CAM: 5,                // camera distance (perspective)
   PITCH: 0.28,           // tilt toward the camera
   TILT: 0.41,            // axial tilt (~23.5 degrees)
@@ -110,7 +118,14 @@ const CFG = {
   CREDIT: "@impanneng",
 };
 // Point "kinds": decide how a point is shaded and which character it gets.
-const KIND = { CLOUD: 0, SATELLITE: 1, STAR: 2, EARTH: 3, MOON: 4 };
+const KIND = { CLOUD: 0, SATELLITE: 1, STAR: 2, EARTH: 3, MOON: 4, METEOR: 5 };
+
+// Impact point on the visible face of the earth, and the meteor's straight path towards it.
+const IMPACT = (() => { const v = [-.38, .22, .9], l = Math.hypot(...v); return { x: v[0] / l, y: v[1] / l, z: v[2] / l }; })();
+const METEOR = (() => {
+  const b = [.82, .55, .15], l = Math.hypot(...b), u = b.map(a => a / l);
+  return { s: [IMPACT.x + 3.6 * u[0], IMPACT.y + 3.6 * u[1], IMPACT.z + 3.6 * u[2]], d: [-u[0], -u[1], -u[2]] };
+})();
 
 // Sun direction (view space) and the half-vector used for specular highlights.
 const SUN = (() => {
@@ -285,13 +300,55 @@ function buildStars() {
 
 const EARTH = buildEarth(), CLOUDS = buildClouds(), MOON = buildMoon(), STARS = buildStars();
 const SAT_MESH = sphereMesh(3, 4);
+const METEOR_HEAD = sphereMesh(10, 16), METEOR_BODY = sphereMesh(4, 6), CORE_MESH = sphereMesh(34, 52);
+
+// The earth (and its cloud layer) cracks into jagged Voronoi shards: every point belongs to the nearest seed.
+const SHARDS = (() => {
+  const n = 24, seed = new Float32Array(n * 3), jit = new Float32Array(n * 3), speed = [], tmp = new Float32Array(3);
+  for (let i = 0; i < n; i++) {
+    fibonacciPoint(i, n, tmp, 0);
+    const x = tmp[0] + .3 * (rnd() - .5), y = tmp[1] + .3 * (rnd() - .5), z = tmp[2] + .3 * (rnd() - .5), l = Math.hypot(x, y, z);
+    seed.set([x / l, y / l, z / l], i * 3); jit.set([rnd() - .5, rnd() - .5, rnd() - .5], i * 3);
+    speed.push(.7 + .9 * rnd());
+  }
+  return { n, seed, jit, speed };
+})();
+function assignShards(dir, count) {
+  const out = new Uint8Array(count), S = SHARDS.seed;
+  for (let i = 0; i < count; i++) {
+    const x = dir[i*3], y = dir[i*3+1], z = dir[i*3+2];
+    const px = x + .18 * noise(x, y, z, 2.7), py = y + .18 * noise(y, z, x, 2.7), pz = z + .18 * noise(z, x, y, 2.7); // ragged edges
+    let best = -9, id = 0;
+    for (let s = 0; s < SHARDS.n; s++) {
+      const d = px * S[s*3] + py * S[s*3+1] + pz * S[s*3+2];
+      if (d > best) { best = d; id = s; }
+    }
+    out[i] = id;
+  }
+  return out;
+}
+EARTH.shard = assignShards(EARTH.dir, EARTH.n);
+CLOUDS.shard = assignShards(CLOUDS.dir, CLOUDS.n);
+
+// "Pieces" that move as one rigid body: earth shards 0..N-1, cloud shards N..2N-1, the moon and the satellite.
+const PIECE = { MOON: SHARDS.n * 2, SAT: SHARDS.n * 2 + 1, COUNT: SHARDS.n * 2 + 2 };
+const PC = new Float32Array(PIECE.COUNT * 3), PV = new Float32Array(PIECE.COUNT * 3), PAX = new Float32Array(PIECE.COUNT * 3);
+const PT = new Float32Array(PIECE.COUNT), PE = new Float32Array(PIECE.COUNT), PSPIN = new Float32Array(PIECE.COUNT);
+const PCOS = new Float32Array(PIECE.COUNT), PSIN = new Float32Array(PIECE.COUNT);
+for (let i = 0; i < PIECE.COUNT; i++) {
+  const x = rnd() - .5, y = rnd() - .5, z = rnd() - .5, l = Math.hypot(x, y, z) || 1;
+  PAX.set([x / l, y / l, z / l], i * 3);
+  PSPIN[i] = (rnd() < .5 ? -1 : 1) * (.8 + 2 * rnd());
+}
+PSPIN[PIECE.MOON] = .5;
 
 /* ==========================================================================
    4. CANVAS, CHARACTER GRID AND BUFFERS
    ========================================================================== */
 const canvas = document.getElementById("cv"), ctx = canvas.getContext("2d");
 const codeWin = document.getElementById("codewin");
-const view = { W: 0, H: 0, cw: 0, ch: 0, cols: 0, rows: 0, scale: 0, cy: 0, dpr: 1, moonSize: .2, moonRx: 1.75, moonRy: 1.3 };
+const view = { W: 0, H: 0, cw: 0, ch: 0, cols: 0, rows: 0, scale: 0, cy: 0, dpr: 1, moonSize: .2, moonRx: 1.75, moonRy: 1.3,
+  panX: 0, panY: 0, zoom: 1, sc: 1, ox: 0, oy: 0 }; // pan / zoom set by the user; sc, ox, oy = final scale and centre
 // One entry per character cell: the nearest point that landed in it.
 let buf = null, bloomSmall = null, bloomTiny = null;
 
@@ -342,30 +399,119 @@ function resize() {
    ========================================================================== */
 let now = 0, dissolving = false; // current time and "earth is breaking apart" flag
 
+// User-controlled view: extra rotation (earth / clouds), tilt, inertia, and how much of the auto-spin is active.
+const U = { yaw: 0, cloud: 0, pitch: 0, vyaw: 0, vpitch: 0, gain: 1 };
+
+// Tap ripples: waves travelling over the globe from the touched point (stored in view space).
+const RIPPLE = { SPEED: 1.5, LIFE: 3.2, BAND: 1.05, K: 15, AMP: .055, MAX: 6 };
+let RIP = [], realNow = 0, rippleGlow = 0;
+let curPiece = 0;                              // which rigid piece the next plot() call belongs to
+let SX = 0, SY = 0, SZ = 0, SHEAT = 0, SFADE = 1, SFLY = 0; // results of shatterPoint()
+
+// Place one piece: where it is, how fast it flies and when the shock wave from the impact reaches it.
+function setPiece(pc, cx, cy, cz, vx, vy, vz) {
+  const o = pc * 3, tau = now - CFG.IMPACT_T - Math.hypot(cx - IMPACT.x, cy - IMPACT.y, cz - IMPACT.z) * .85; // the crack spreads out from the impact point
+  PC[o] = cx; PC[o+1] = cy; PC[o+2] = cz; PV[o] = vx; PV[o+1] = vy; PV[o+2] = vz;
+  PT[pc] = tau; PE[pc] = tau * (1 - .1 * tau);   // a little drag
+  PCOS[pc] = Math.cos(PSPIN[pc] * tau); PSIN[pc] = Math.sin(PSPIN[pc] * tau);
+}
+function shardPiece(pc, R, s, rad, boost) {
+  const sd = SHARDS.seed, jt = SHARDS.jit, o = s * 3, D = METEOR.d;
+  const ex = R[0]*sd[o] + R[1]*sd[o+1] + R[2]*sd[o+2], ey = R[3]*sd[o] + R[4]*sd[o+1] + R[5]*sd[o+2], ez = R[6]*sd[o] + R[7]*sd[o+1] + R[8]*sd[o+2];
+  const vx = ex + jt[o] * .5, vy = ey + jt[o+1] * .5, vz = ez + jt[o+2] * .5, k = SHARDS.speed[s] * boost / (Math.hypot(vx, vy, vz) || 1);
+  setPiece(pc, ex * rad, ey * rad, ez * rad, vx * k + D[0] * .35, vy * k + D[1] * .35, vz * k + D[2] * .35);
+}
+function prepareShards(M, Mc, mc) {
+  for (let s = 0; s < SHARDS.n; s++) { shardPiece(s, M, s, .8, 1); shardPiece(s + SHARDS.n, Mc, s, 1, 1.15); }
+  const l = Math.hypot(mc[0], mc[1], mc[2]) || 1, D = METEOR.d; // the moon is flung away from the earth
+  setPiece(PIECE.MOON, mc[0], mc[1], mc[2], mc[0] / l * 1.1 + D[0] * .35, mc[1] / l * 1.1 + D[1] * .35, mc[2] / l * 1.1 + D[2] * .35);
+}
+
+// Moves one point according to its piece: rigid shards spin and fly outwards, glowing hot, then crumble to dust.
+function shatterPoint(x, y, z, pid) {
+  const pc = curPiece, t0 = now - CFG.IMPACT_T;
+  SX = x; SY = y; SZ = z; SHEAT = 0; SFADE = 1; SFLY = 0;
+  if (t0 <= 0) return;
+  if (pc === PIECE.SAT) { SFADE = 1 - smoothstep(0, .35, t0); return; }
+  if (pc < PIECE.MOON) SHEAT = Math.max(0, 1 - Math.hypot(x - IMPACT.x, y - IMPACT.y, z - IMPACT.z) / .7) * (1 - clamp(t0)); // glowing crater
+  const tau = PT[pc];
+  if (tau <= 0) { if (tau > -.3) SHEAT = Math.max(SHEAT, .8 * (1 + tau / .3)); return; } // the crack front glows just before the shard breaks off
+  const o = pc * 3, e = PE[pc], c = PCOS[pc], s = PSIN[pc], ax = PAX[o], ay = PAX[o+1], az = PAX[o+2];
+  const ox = x - PC[o], oy = y - PC[o+1], oz = z - PC[o+2], d = (ax * ox + ay * oy + az * oz) * (1 - c);
+  SX = PC[o]   + ox * c + (ay * oz - az * oy) * s + ax * d + PV[o]   * e;
+  SY = PC[o+1] + oy * c + (az * ox - ax * oz) * s + ay * d + PV[o+1] * e;
+  SZ = PC[o+2] + oz * c + (ax * oy - ay * ox) * s + az * d + PV[o+2] * e;
+  SHEAT = Math.max(SHEAT, 1 - tau / 1);
+  if (pc === PIECE.MOON) { SFADE = 1 - smoothstep(1.5, 2.6, tau); return; }
+  SFLY = tau > .9 ? 1 : 0;
+  SFADE = (tau > .8 + 1.4 * (pid % 101) / 101 ? 0 : 1) * (1 - smoothstep(1.2, 2.6, tau)); // shards crumble into letters
+}
+
+function updateView() {
+  const v = view;
+  v.sc = v.scale * v.zoom; v.ox = v.W / 2 + v.panX; v.oy = v.cy + v.panY;
+}
+
+function pruneRipples() {
+  RIP = RIP.filter(r => realNow - r.t0 < RIPPLE.LIFE);
+  for (const r of RIP) {
+    const age = Math.max(0, realNow - r.t0), life = age / RIPPLE.LIFE;
+    r.front = RIPPLE.SPEED * age; r.cosFront = Math.cos(r.front); r.fade = (1 - life) * (1 - life);
+  }
+}
+
+// Radial displacement of a surface point (unit normal n in view space) caused by all active ripples.
+function rippleAt(nx, ny, nz) {
+  let d = 0, g = 0;
+  for (const r of RIP) {
+    const dot = nx * r.x + ny * r.y + nz * r.z;
+    if (dot < r.cosFront) continue;                    // the wave hasn't reached this point yet
+    const q = r.front - Math.acos(dot > 1 ? 1 : dot);  // distance behind the wave front
+    if (q > RIPPLE.BAND) continue;
+    const env = clamp(q / .1) * (1 - q / RIPPLE.BAND) ** 1.5 * r.fade, w = Math.sin(q * RIPPLE.K);
+    d += RIPPLE.AMP * env * w; g += env * Math.max(0, w);
+  }
+  rippleGlow = g * .9;
+  return d;
+}
+
+// Screen point -> point on the unit sphere facing the camera (null if the tap misses the globe).
+function hitSphere(px, py) {
+  updateView();
+  const C = CFG.CAM, u = (px - view.ox) / view.sc / C, vv = -(py - view.oy) / view.sc / C;
+  const a = u * u + vv * vv + 1, disc = C * C - a * (C * C - 1);
+  if (disc < 0) return null;
+  const w = (C - Math.sqrt(disc)) / a, x = u * w, y = vv * w, z = C - w, l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l];
+}
+
+function addRipple(px, py) {
+  const p = hitSphere(px, py);
+  if (!p) return;
+  RIP.push({ x: p[0], y: p[1], z: p[2], t0: realNow, front: 0, cosFront: 1, fade: 1 });
+  if (RIP.length > RIPPLE.MAX) RIP.shift();
+}
+
 // Draw one 3D point into the grid.
 // (x,y,z) position, (nx,ny,nz) normal, (r,g,b) colour, gloss = specular amount,
 // glow = self-illumination, fade = opacity, pid = per-point random id.
 function plot(x, y, z, nx, ny, nz, r, g, b, gloss, glow, kind, fade, pid) {
   const v = view;
   let flying = 0;
-  if (dissolving) { // finale: points spiral around the axis, flatten into a disc and collapse to the core
-    const e = clamp((now - CFG.BLOW_T - .35 * (pid % 101) / 101) / 1.2);
-    if (e > 0) {
-      const ang = e * e * 7, c = Math.cos(ang), s = Math.sin(ang), shrink = 1 - e ** 1.6;
-      const rx = x * c - z * s, rz = x * s + z * c;
-      x = rx * shrink; z = rz * shrink; y *= shrink * (1 - .55 * e);
-      if (e > .12 && pid % 3) return;            // thin out: 1 in 3 points keep swirling, as letters
-      flying = e > .12 ? 1 : 0;
-      glow += .7 * e;                            // brighter as it compresses
-      fade *= 1 - smoothstep(.9, 1, e);
+  if (dissolving && kind !== KIND.STAR && kind !== KIND.METEOR) { // finale: the planet shatters
+    shatterPoint(x, y, z, pid);
+    x = SX; y = SY; z = SZ; fade *= SFADE; flying = SFLY;
+    if (SHEAT > 0) { // hot rock: tint towards orange and glow
+      const h = SHEAT * .6;
+      r += (1 - r) * h; g += (.5 - g) * h; b += (.12 - b) * h; glow += .8 * SHEAT;
     }
   }
   if (fade <= 0 || z >= CFG.CAM - .12) return;
 
   // perspective projection into a character cell
   const k = CFG.CAM / Math.max(CFG.CAM - z, .1);
-  const col = Math.floor((v.W / 2 + x * k * v.scale) / v.cw);
-  const rowF = (v.cy - y * k * v.scale) / v.ch, row = Math.floor(rowF);
+  const col = Math.floor((v.ox + x * k * v.sc) / v.cw);
+  const rowF = (v.oy - y * k * v.sc) / v.ch, row = Math.floor(rowF);
   if (col < 0 || col >= v.cols || row < 0 || row >= v.rows) return;
   const id = row * v.cols + col;
   if (z <= buf.depth[id]) return;                  // z-buffer test: keep the nearest point only
@@ -418,7 +564,10 @@ function drawEarth(t, M, grow) {
       b = b * (1 - night) + COLORS.city[2] * night;
       glow = .9 * night * (.7 + .3 * Math.sin(t * 3 + i));
     }
-    const f = E.radius[i] * grow.size, lx = dx * f, ly = dy * f, lz = dz * f;
+    let disp = 0;
+    if (RIP.length) { disp = rippleAt(nx, ny, nz); glow += rippleGlow; } // tap ripples push the surface in and out
+    const f = E.radius[i] * grow.size * (1 + disp), lx = dx * f, ly = dy * f, lz = dz * f;
+    curPiece = E.shard[i];
     plot(M[0]*lx + M[1]*ly + M[2]*lz, M[3]*lx + M[4]*ly + M[5]*lz, M[6]*lx + M[7]*ly + M[8]*lz,
          nx, ny, nz, r, g, b, E.gloss[i], glow, KIND.EARTH, reveal, E.pid[i]);
   }
@@ -432,13 +581,17 @@ function drawClouds(t, Mc, grow) { // Mc rotates twice as fast, so clouds drift 
     if (reveal <= 0) continue;
     const nx = Mc[0]*dx + Mc[1]*dy + Mc[2]*dz, ny = Mc[3]*dx + Mc[4]*dy + Mc[5]*dz, nz = Mc[6]*dx + Mc[7]*dy + Mc[8]*dz;
     if (nz < -.12 && !dissolving) continue;
-    const lx = dx * f, ly = dy * f, lz = dz * f, c = C.shade[i];
+    let disp = 0, glow = 0;
+    if (RIP.length) { disp = 1.2 * rippleAt(nx, ny, nz); glow = rippleGlow * .6; }
+    const ff = f * (1 + disp), lx = dx * ff, ly = dy * ff, lz = dz * ff, c = C.shade[i];
+    curPiece = C.shard[i] + SHARDS.n;
     plot(Mc[0]*lx + Mc[1]*ly + Mc[2]*lz, Mc[3]*lx + Mc[4]*ly + Mc[5]*lz, Mc[6]*lx + Mc[7]*ly + Mc[8]*lz,
-         nx, ny, nz, .95 * c, .97 * c, c, .3, 0, KIND.CLOUD, reveal, C.pid[i]);
+         nx, ny, nz, .95 * c, .97 * c, c, .3, glow, KIND.CLOUD, reveal, C.pid[i]);
   }
 }
 
 function drawSatellite(t) { // glowing head followed by a fading trail, on a tilted orbit
+  curPiece = PIECE.SAT;
   const phase = TAU * 3 * t / CFG.DURATION, ct = Math.cos(.9), st = Math.sin(.9);
   for (let j = 0; j < 14; j++) {
     const a = phase - .08 * j, px = 1.28 * Math.cos(a), pz = 1.28 * Math.sin(a), size = .035 * (1 - j / 16);
@@ -448,9 +601,47 @@ function drawSatellite(t) { // glowing head followed by a fading trail, on a til
   }
 }
 
+function moonCenter(t) { // the moon's orbit freezes at impact, then it is knocked away in a straight line
+  const a = TAU * Math.min(t, CFG.IMPACT_T) / CFG.DURATION + 1;
+  return [view.moonRx * Math.cos(a), view.moonRy * Math.sin(a), .25 * Math.sin(a + 1)];
+}
+
+// A flaming rock with a long trail and flying sparks, diving at the impact point.
+function drawMeteor(t) {
+  const u = clamp((t - CFG.METEOR_T) / (CFG.IMPACT_T - CFG.METEOR_T));
+  if (u <= 0 || u >= 1) return;
+  const e = u ** 1.4, S = METEOR.s, D = METEOR.d, seen = smoothstep(0, .12, u);
+  const hx = S[0] + (IMPACT.x - S[0]) * e, hy = S[1] + (IMPACT.y - S[1]) * e, hz = S[2] + (IMPACT.z - S[2]) * e;
+  for (let j = 0; j < 26; j++) {
+    const k = j / 26, mesh = j ? METEOR_BODY : METEOR_HEAD, size = j ? .07 * (1 - k) + .012 : .085;
+    const px = hx - D[0] * j * .12, py = hy - D[1] * j * .12, pz = hz - D[2] * j * .12;
+    for (let q = 0; q < mesh.length / 3; q++) {
+      const mx = mesh[q*3], my = mesh[q*3+1], mz = mesh[q*3+2];
+      plot(px + mx * size, py + my * size, pz + mz * size, mx, my, mz,
+           1, .85 - .6 * k, .5 - .45 * k, 0, 1.1 * (1 - .6 * k), KIND.METEOR, seen * (1 - k) ** 1.2, j * 131 + q);
+    }
+  }
+  for (let q = 0; q < 28; q++) { // sparks
+    const back = Math.random() * 3, sp = .2 * Math.random();
+    plot(hx - D[0] * back + (Math.random() - .5) * sp, hy - D[1] * back + (Math.random() - .5) * sp, hz - D[2] * back + (Math.random() - .5) * sp,
+         0, 0, 1, 1, .6, .2, 0, 1, KIND.METEOR, seen * (1 - back / 3.2), q);
+  }
+}
+
+// After the impact a molten core is revealed inside the shell and burns out.
+function drawCore(t) {
+  const tau = t - CFG.IMPACT_T;
+  if (tau <= 0 || tau > 2.2) return;
+  const rad = .25 + .4 * smoothstep(0, .9, tau), fade = 1 - smoothstep(.9, 2, tau);
+  for (let q = 0; q < CORE_MESH.length / 3; q++) {
+    const x = CORE_MESH[q*3], y = CORE_MESH[q*3+1], z = CORE_MESH[q*3+2], h = .5 + .5 * noise(x, y, z + tau * .8, 3.4);
+    plot(x * rad, y * rad, z * rad, x, y, z, 1, .45 + .45 * h, .1 + .3 * h * h, 0, 1.2, KIND.METEOR, fade, q);
+  }
+}
+
 function drawMoon(t) {
-  const size = view.moonSize * easeBack((t - CFG.MOON_T) / .8), a = TAU * t / CFG.DURATION + 1;
-  const cx = view.moonRx * Math.cos(a), cy = view.moonRy * Math.sin(a), cz = .25 * Math.sin(a + 1);
+  const size = view.moonSize * easeBack((t - CFG.MOON_T) / .8), [cx, cy, cz] = moonCenter(t);
+  curPiece = PIECE.MOON;
   for (let i = 0; i < MOON.n; i++) {
     const x = MOON.mesh[i*3], y = MOON.mesh[i*3+1], z = MOON.mesh[i*3+2], c = MOON.shade[i];
     plot(cx + x * size, cy + y * size, cz + z * size, x, y, z, c, c, c * 1.02, .1, 0, KIND.MOON, 1, MOON.pid[i]);
@@ -460,19 +651,21 @@ function drawMoon(t) {
 function renderScene(t) {
   now = t;
   buf.depth.fill(-9); buf.lum.fill(0); buf.kind.fill(0); buf.flying.fill(0);
-  const yaw = TAU * t / CFG.DURATION;
-  const M = rotation(yaw, CFG.PITCH, CFG.TILT), Mc = rotation(2 * yaw, CFG.PITCH, CFG.TILT);
+  const yaw = TAU * Math.min(t, CFG.IMPACT_T) / CFG.DURATION; // the earth stops turning at impact
+  const M = rotation(yaw + U.yaw, CFG.PITCH + U.pitch, CFG.TILT), Mc = rotation(2 * yaw + U.cloud, CFG.PITCH + U.pitch, CFG.TILT);
 
   dissolving = false;
   drawStars(t);                       // stars never scatter
   if (t <= CFG.GROW_T) return;
 
-  dissolving = t > CFG.BLOW_T;
+  dissolving = t > CFG.IMPACT_T;
   const grow = { size: easeBack((t - CFG.GROW_T) / 1.3),
                  limit: -1.1 + 2.4 * smoothstep(CFG.GROW_T, CFG.GROW_T + 2.2, t) };
+  if (dissolving) prepareShards(M, Mc, moonCenter(t));
   drawEarth(t, M, grow);
   drawClouds(t, Mc, grow);
   if (t > CFG.MOON_T) { drawSatellite(t); drawMoon(t); }
+  if (t > CFG.METEOR_T && t < CFG.IMPACT_T) drawMeteor(t); else if (dissolving) drawCore(t);
 }
 
 // Fill 1-cell gaps inside the earth (sparse points near the limb) using the surrounding cells.
@@ -503,6 +696,7 @@ const randomGlitch = () => CFG.GLITCH[Math.random() * CFG.GLITCH.length | 0];
 
 // Pick the glyph for a cell from its kind and brightness.
 function pickChar(kind, lum, gloss, row, col) {
+  if (kind === KIND.METEOR) return lum > .8 ? "@" : lum > .55 ? "#" : lum > .3 ? "*" : "+";
   const letter = CFG.WORD[(col + row * 3) % CFG.WORD.length];
   if (kind === KIND.EARTH && gloss > .5) { // ocean: water symbols, then letters, then bright sparkles
     if (lum < .42) return OCEAN_DARK[Math.min(OCEAN_DARK.length - 1, Math.floor(lum / .42 * OCEAN_DARK.length))];
@@ -549,9 +743,9 @@ function drawAscii(t) {
 
 // Typed intro: cursor blink, typing, glitch fade, and a closing cursor at the end of the loop.
 function drawIntro(t) {
-  const { cols, cw, ch, cy } = view, text = CFG.INTRO_TEXT;
-  const row = Math.floor(cy / ch), col0 = Math.floor(cols / 2) - Math.floor(text.length / 2);
-  const blink = (t * 2.2) % 1 < .55, mid = Math.floor(cols / 2);
+  const { cols, cw, ch } = view, cy = view.oy, text = CFG.INTRO_TEXT;
+  const row = Math.floor(cy / ch), col0 = Math.floor(view.ox / cw) - Math.floor(text.length / 2);
+  const blink = (t * 2.2) % 1 < .55, mid = Math.floor(view.ox / cw);
   if (t < .3) { if (blink) putChar("_", mid * cw, row * ch, 220, 255, 225); }
   else if (t < .9) {
     const n = Math.floor((t - .3) / .5 * text.length) + 1;
@@ -569,7 +763,7 @@ function drawIntro(t) {
 // (moved up from the bottom so the code window never covers it).
 function drawHud(t, letters) {
   if (t <= 1.3) return;
-  const { W, H } = view, M = rotation(TAU * t / CFG.DURATION, CFG.PITCH, CFG.TILT);
+  const { W, H } = view, M = rotation(TAU * Math.min(t, CFG.IMPACT_T) / CFG.DURATION + U.yaw, CFG.PITCH + U.pitch, CFG.TILT);
   const lat = Math.asin(clamp(M[7], -1, 1)) * 180 / Math.PI, lon = Math.atan2(M[6], M[8]) * 180 / Math.PI;
   const px = Math.max(10, Math.round(12 * Math.min(W / 960, H / 760)));
   const sign = v => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(2).padStart(6, "0");
@@ -612,61 +806,34 @@ function drawCreditLine(t, x, y, px) {
   ctx.restore();
 }
 
-// Finale overlay: a bright core flashes where everything collapsed, two shockwave rings of
-// characters ripple outwards, then the credit decodes in the centre and glitches away.
+// Finale overlay: a fireball flashes at the impact point and shock rings of characters ripple outwards.
 function drawFinale(t) {
-  const T0 = CFG.BLOW_T + 1.45, dt = t - T0;
-  if (dt < -.3 || t > CFG.DURATION - .25) return;
-  const { W, cw, ch, cy, scale, cols, rows } = view;
-  const cx0 = W / 2;
+  const dt = t - CFG.IMPACT_T;
+  if (dt < -.05 || t > CFG.DURATION - .25) return;
+  const { cw, ch, cols, rows, sc } = view, k0 = CFG.CAM / (CFG.CAM - IMPACT.z);
+  const ix = view.ox + IMPACT.x * k0 * sc, iy = view.oy - IMPACT.y * k0 * sc; // impact point on screen
 
-  if (dt < .4) { // core
-    const k = dt < 0 ? (dt + .3) / .3 : 1 - dt / .4, R = k * (dt < 0 ? 2 : 4);
-    const c0 = Math.floor(cx0 / cw), r0 = Math.floor(cy / ch);
-    for (let r = -5; r <= 5; r++) for (let c = -10; c <= 10; c++) {
-      const d = Math.hypot(r, c / 2);
-      if (d > R) continue;
-      const v = clamp(1 - d / (R + .01) * .6) * k;
-      putChar(d < R * .4 ? "@" : d < R * .75 ? "#" : "*", (c0 + c) * cw, (r0 + r) * ch,
-              quantize(.75 * v + .25 * k), quantize(v), quantize(.9 * v + .1));
+  if (dt < .75) { // fireball
+    const p = Math.max(0, dt) / .75, k = dt < 0 ? 1 + dt / .05 : (1 - p) ** 1.5, R = 2 + 11 * (1 - (1 - p) ** 2), n = Math.ceil(R);
+    const c0 = Math.floor(ix / cw), r0 = Math.floor(iy / ch);
+    for (let r = -n; r <= n; r++) for (let c = -2 * n; c <= 2 * n; c++) {
+      const d = Math.hypot(r, c / 2), col = c0 + c, row = r0 + r;
+      if (d > R || col < 0 || col >= cols || row < 0 || row >= rows) continue;
+      const v = clamp(1 - d / (R + .01) * .55) * k, hot = d < R * .35;
+      putChar(hot ? "@" : d < R * .7 ? "#" : "*", col * cw, row * ch, quantize(v), quantize(.7 * v), quantize(hot ? .8 * v : .25 * v));
     }
   }
   const rings = [[0, 1, CFG.WORD], [.14, .78, "*+:."]];
   for (const [delay, reach, chars] of rings) {
     const d = (dt - delay) / 1.05;
     if (d <= 0 || d >= 1) continue;
-    const R = scale * reach * (.12 + 2.3 * (1 - (1 - d) ** 3)), a = (1 - d) ** 1.4;
-    const n = Math.ceil(TAU * R / cw);
+    const R = sc * reach * (.12 + 2.3 * (1 - (1 - d) ** 3)), a = (1 - d) ** 1.4, n = Math.ceil(TAU * R / cw);
     for (let i = 0; i < n; i++) {
-      const th = i / n * TAU, col = Math.floor((cx0 + R * Math.cos(th)) / cw);
-      const row = Math.floor((cy + R * .9 * Math.sin(th)) / ch);
+      const th = i / n * TAU, col = Math.floor((ix + R * Math.cos(th)) / cw), row = Math.floor((iy + R * .9 * Math.sin(th)) / ch);
       if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
-      putChar(chars[i % chars.length], col * cw, row * ch, quantize(.55 * a), quantize(a), quantize(.85 * a));
+      putChar(chars[i % chars.length], col * cw, row * ch, quantize(a), quantize(.7 * a), quantize(.4 * a));
     }
   }
-  drawSignoff(t, T0 + .25);
-}
-
-function drawSignoff(t, s0) {
-  const s1 = CFG.DURATION - .3, text = "credit " + CFG.CREDIT;
-  if (t < s0 || t > s1) return;
-  const size = Math.max(14, Math.round(view.scale * .11));
-  ctx.save();
-  ctx.font = `bold ${size}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = "middle";
-  const adv = ctx.measureText("M").width, x0 = view.W / 2 - adv * text.length / 2;
-  const out = smoothstep(s1 - .25, s1, t);                    // glitch-out at the end
-  for (let i = 0; i < text.length; i++) {
-    const solid = s0 + .1 + i * .035 + .2 * Math.abs(Math.sin(i * 91.7));
-    let g = text[i];
-    if (t < s0 + i * .015) continue;
-    if (t < solid || Math.random() < out * .8) g = randomGlitch();
-    if (Math.random() < out) continue;
-    const name = i >= 7, v = 1 - out * .6;
-    ctx.fillStyle = name ? `rgba(180,255,215,${v})` : `rgba(140,160,150,${v})`;
-    ctx.shadowColor = "rgba(120,255,190,.9)"; ctx.shadowBlur = name ? 9 : 0;
-    ctx.fillText(g, x0 + i * adv, view.cy);
-  }
-  ctx.restore();
 }
 
 // Soft glow: re-draw the frame at 1/5 and 1/18 size and add it back with "lighter".
@@ -791,6 +958,12 @@ function codeTick(ts) {
    9. MAIN LOOP AND EVENTS
    ========================================================================== */
 function drawFrame(t) {
+  updateView(); pruneRipples();
+  const shake = t - CFG.IMPACT_T; // the impact shakes the whole screen
+  if (shake > 0 && shake < .6) {
+    const a = 9 * (1 - shake / .6) ** 2;
+    view.ox += (Math.random() - .5) * a; view.oy += (Math.random() - .5) * a;
+  }
   renderScene(t);
   fillHoles();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.W, view.H);
@@ -801,8 +974,11 @@ function drawFrame(t) {
   drawBloom();
 }
 
-let startTime = performance.now(), lastT = 0;
+let startTime = performance.now(), lastT = 0, lastTs = null;
 function loop(ts) {
+  const dt = lastTs === null ? 0 : Math.min(.1, (ts - lastTs) / 1000);
+  lastTs = ts; realNow = ts / 1000;
+  stepInteraction(dt);
   const t = ((ts - startTime) / 1000) % CFG.DURATION;
   if (t < lastT) buf.firstOn.fill(Infinity); // new loop: let the glitch play again
   lastT = t;
@@ -813,17 +989,63 @@ function loop(ts) {
 const restart = () => { startTime = performance.now(); };
 const inCodeWindow = el => !!(el && el.closest && el.closest("#codewin"));
 
-// Replay only on clicks in the empty space around the window. A press that starts inside the
-// window (e.g. selecting text and releasing outside) never counts as a replay click.
-let pressStartedInWindow = false;
-addEventListener("pointerdown", e => { pressStartedInWindow = inCodeWindow(e.target); });
-addEventListener("click", e => {
-  if (pressStartedInWindow || inCodeWindow(e.target)) return;
-  restart();
+/* ---- touch / mouse: tap the earth = ripple, drag = rotate (no zoom, no panning) ---- */
+const resetBtn = document.getElementById("reset");
+const ptrs = new Map();                 // active pointers: id -> {x, y}
+let tapInfo = null, lastMoveT = 0, resetShown = false;
+
+const localXY = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function resetView() { U.pitch = U.vyaw = U.vpitch = 0; } // levels the tilt again
+
+// Runs every frame: pauses the auto-spin while touching, applies inertia after a flick.
+function stepInteraction(dt) {
+  const w = TAU / CFG.DURATION;
+  U.gain += ((ptrs.size ? 0 : 1) - U.gain) * Math.min(1, dt * 3);
+  const comp = (1 - U.gain) * w * dt;      // cancels part of the automatic rotation
+  U.yaw -= comp; U.cloud -= 2 * comp;
+  if (!ptrs.size && (Math.abs(U.vyaw) > .002 || Math.abs(U.vpitch) > .002)) {
+    U.yaw += U.vyaw * dt; U.cloud += U.vyaw * dt; U.pitch = clamp(U.pitch + U.vpitch * dt, -1.4, 1.4);
+    const damp = Math.exp(-2.5 * dt); U.vyaw *= damp; U.vpitch *= damp;
+  }
+  const changed = Math.abs(U.pitch) > .02;
+  if (changed !== resetShown) { resetShown = changed; resetBtn.classList.toggle("on", changed); }
+}
+
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, localXY(e));
+  U.vyaw = U.vpitch = 0; lastMoveT = performance.now();
+  const p = ptrs.get(e.pointerId);
+  tapInfo = ptrs.size === 1 ? { x: p.x, y: p.y, t: performance.now(), ok: true } : null; // a second finger cancels the tap
 });
+
+canvas.addEventListener("pointermove", e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const n = localXY(e), dx = n.x - p.x, dy = n.y - p.y; p.x = n.x; p.y = n.y;
+  if (tapInfo && tapInfo.ok && Math.hypot(n.x - tapInfo.x, n.y - tapInfo.y) > 8) tapInfo.ok = false;
+  if (ptrs.size !== 1 || (tapInfo && tapInfo.ok)) return;    // one finger only, and only once it is a real drag
+  const k = 1 / view.sc, now = performance.now(), dtm = Math.max(8, now - lastMoveT) / 1000; lastMoveT = now;
+  U.yaw += dx * k; U.cloud += dx * k; U.pitch = clamp(U.pitch + dy * k, -1.4, 1.4);
+  U.vyaw = U.vyaw * .6 + dx * k / dtm * .4; U.vpitch = U.vpitch * .6 + dy * k / dtm * .4;
+});
+
+function endPointer(e) {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (e.type === "pointerup" && ptrs.size === 1 && tapInfo && tapInfo.ok && performance.now() - tapInfo.t < 500) addRipple(p.x, p.y);
+  ptrs.delete(e.pointerId);
+  if (ptrs.size === 0 && performance.now() - lastMoveT > 90) U.vyaw = U.vpitch = 0; // no flick if the finger stopped first
+  if (ptrs.size) U.vyaw = U.vpitch = 0;
+  if (!ptrs.size) tapInfo = null;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+resetBtn.addEventListener("click", resetView);
+
 addEventListener("keydown", e => {
-  if (e.code !== "Space" || inCodeWindow(e.target)) return; // Space inside the window scrolls the code
-  e.preventDefault(); restart();
+  if (inCodeWindow(e.target)) return;                         // inside the code window keys scroll the code
+  if (e.code === "Space") { e.preventDefault(); restart(); }
+  else if (e.key === "r" || e.key === "R") resetView();
 });
 addEventListener("resize", resize);
 
