@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Eye 3D</title>
+<style>
+:root{--bg:#000;--fg:#8f4a56;box-sizing:border-box}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+/* safe-area: keep the canvas clear of notches and home bars */
+#stage{position:fixed;inset:0;box-sizing:border-box;background:var(--bg);
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#credit{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8f4a56}
+#credit b{font-weight:normal;color:transparent;
+  background:linear-gradient(90deg,#8f4a56 0%,#8f4a56 38%,#ffd9de 50%,#8f4a56 62%,#8f4a56 100%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 3.2s linear infinite}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+
+/* ---------- floating code window ---------- */
+#codewin{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  width:min(88vw,720px);height:32vh;min-height:150px;
+  display:flex;flex-direction:column;overflow:hidden;z-index:2;
+  background:rgba(15,18,24,.78);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.12);border-radius:10px;
+  box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.05);
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+  color:#c9d1d9;
+}
+#titlebar{flex:none;position:relative;height:30px;display:flex;align-items:center;padding:0 12px;
+  background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.08);user-select:none}
+.dot{width:12px;height:12px;border-radius:50%;margin-right:8px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.35)}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+#wintitle{position:absolute;left:0;right:0;text-align:center;pointer-events:none;
+  color:#9aa4b2;font-size:12px;letter-spacing:.02em}
+#lnstat{margin-left:auto;color:#5f6b7a;font-size:11px;position:relative}
+#codebody{flex:1;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:8px 0 10px;outline:none;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#codebody::-webkit-scrollbar{width:8px;height:8px}
+#codebody::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+#codebody::-webkit-scrollbar-corner{background:transparent}
+#codelines{display:inline-block;min-width:100%;transition:opacity .45s ease}
+#codelines.fade{opacity:0}
+.l{display:flex;white-space:pre}
+.ln{flex:none;position:sticky;left:0;width:4.2em;padding-right:1.2em;text-align:right;
+  color:#4a5463;background:rgba(14,17,23,.94);user-select:none}
+.tx{flex:1;padding-right:16px}
+.k{color:#c792ea}            /* keywords */
+.b{color:#82aaff}            /* built-ins */
+.f{color:#7fd6f5}            /* function calls */
+.u{color:#ffcb6b}            /* CONSTANTS */
+.n{color:#f78c6c}            /* numbers */
+.s{color:#c3e88d}            /* strings */
+.c{color:#6b7684;font-style:italic} /* comments */
+@media (max-width:620px){
+  #codewin{font-size:10.5px;width:92vw}
+  #wintitle{font-size:11px}
+}
+/* portrait / vertical screens (phones, 9:16 video) */
+@media (orientation:portrait){
+  #codewin{width:92vw;height:34vh;bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width:420px){#lnstat{display:none}}
+/* status bar at the bottom of the window: credit on the left, gaze + fps on the right */
+#statusbar{flex:none;height:26px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 12px;
+  background:rgba(255,255,255,.04);border-top:1px solid rgba(255,255,255,.08);color:#6b7684;font-size:11px;user-select:none}
+#stats{flex:none;white-space:pre;display:flex;align-items:center}
+#stats i{width:7px;height:7px;border-radius:50%;background:#ff4d6d;margin-right:7px;box-shadow:0 0 6px rgba(255,77,109,.7)}
+#stats span{color:#9aa4b2;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div id="codewin" aria-label="Source code">
+  <div id="titlebar">
+    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span id="wintitle">eye_3d.html · javascript</span>
+    <span id="lnstat"></span>
+  </div>
+  <div id="codebody" tabindex="0"><div id="codelines"></div></div>
+  <div id="statusbar">
+    <span id="credit">art by <b>@impanneng</b></span>
+    <span id="stats"><i></i><span id="statText">look +0.00 +0.00 · -- fps</span></span>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ==========================================================================
+   1. CONFIG
+   ========================================================================== */
+const TAU = Math.PI * 2;
+const CFG = {
+  WORD: "WATCHING",        // letters used inside the iris
+  RAMP: " .,:;i1tfLCG08@", // dark -> bright glyphs
+  GLITCH: "01<>{}[]#$%&*+=?!ABXZ",
+  DPR_MAX: 2,
+  COLS_LAND: 210,          // character columns across a landscape screen
+  COLS_PORT: 130,          //   ... and across a portrait (phone) screen
+  TILT: -0.1,              // roll of the eyelids (radians)
+  IRIS: 0.46,              // iris radius on the eyeball (radians of arc)
+  PUPIL: 0.17,             // pupil radius (radians of arc)
+  LID_W: 0.93,             // half width of the eye opening (1 = eyeball radius)
+  LID_UP: 0.60,            // how high the upper lid opens
+  LID_LOW: 0.46,           // how low the lower lid opens
+  MAX_YAW: 0.62,           // the eye can turn this far sideways ...
+  MAX_PITCH: 0.45,         //   ... and up / down
+  REACH: 0.85,             // how quickly a far-away point turns into a big turn
+  TAP_SPEED: 3.0,          // spring speed after a tap: slow, the eye "gradually turns"
+  FOLLOW_SPEED: 10,        // spring speed while holding + dragging: it sticks to the finger
+  IDLE_SPEED: 3.2,         // spring speed of the idle wandering
+  TAP_HOLD: 3.4,           // seconds the eye keeps staring after a tap
+  DRAG_HOLD: 1.6,          // seconds it keeps staring after a drag ends
+  BLINK_EVERY: [2.2, 6],   // random time between blinks (seconds)
+  GLITCH_EVERY: [3, 7.5],  // random time between glitch bursts (seconds)
+  HINT: "tap = look at it  ·  hold + drag = follow",
+};
+
+// Light comes from the upper left, in front of the eye. H is the half-vector for the wet shine.
+const LIGHT = (() => {
+  const v = [-.45, .55, .7], l = Math.hypot(...v), n = v.map(a => a / l), h = [n[0], n[1], n[2] + 1], hl = Math.hypot(...h);
+  return { x: n[0], y: n[1], z: n[2], hx: h[0] / hl, hy: h[1] / hl, hz: h[2] / hl };
+})();
+
+/* ==========================================================================
+   2. MATH UTILITIES
+   ========================================================================== */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smoothstep = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const rand = (a, b) => a + (b - a) * Math.random();
+
+// Cheap smooth 3D noise (sum of sines). `k` scales the frequency. Its zero lines look like veins.
+function noise(x, y, z, k = 1) {
+  x *= k; y *= k; z *= k;
+  return (Math.sin(4 * x + 1.7 * y) * Math.sin(5 * y - 2 * z + .9)
+        + .6 * Math.sin(7 * z + 3 * x)
+        + .4 * Math.sin(11 * x - 5 * z + 2) * Math.sin(9 * y + 1)) / 2;
+}
+
+// 4x4 ordered-dither matrix (0..1): makes the dark skin turn into scattered glyphs.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
+
+/* ==========================================================================
+   3. EYE MODEL: state, gaze target, lids
+   ========================================================================== */
+// Where the eye looks (radians) and the little spring that moves it there.
+const GAZE = { yaw: 0, pitch: 0, vy: 0, vp: 0,          // current angle + velocity
+               sy: 0, sp: 0,                            // smoothed target (first stage, makes the start gentle)
+               ty: 0, tp: 0,                            // raw target
+               speed: CFG.IDLE_SPEED, holdUntil: 0, sacT: 0, sacY: 0, sacP: 0 };
+
+// Everything else that animates: eyelid, pupil, vein pulse, blink and glitch timers.
+const EYE = { lid: 1, pupil: 1, pupilT: 1, pulse: 0, threat: 0, blinkT: -1, nextBlink: 1.8, glitch: 0, nextGlitch: 3.5 };
+
+// Screen point (px) -> the angles the eye must turn to look at it.
+function lookAt(px, py) {
+  const dx = (px - view.ox) / view.R * CFG.REACH, dy = (view.oy - py) / view.R * CFG.REACH;
+  return [clamp(Math.atan(dx), -CFG.MAX_YAW, CFG.MAX_YAW), clamp(Math.atan(dy), -CFG.MAX_PITCH, CFG.MAX_PITCH)];
+}
+
+// Called every frame: picks the target (finger, held tap, or idle wandering) and moves the eye with a spring.
+function stepGaze(dt, t) {
+  const G = GAZE, fixating = P.down || t < G.holdUntil;
+  if (P.down) {                                         // finger down: look at it
+    [G.ty, G.tp] = lookAt(P.x, P.y);
+    G.speed = P.dragging ? CFG.FOLLOW_SPEED : CFG.TAP_SPEED;     // dragging sticks to the finger, a plain tap turns slowly
+  } else if (t < G.holdUntil) {
+    G.speed = CFG.TAP_SPEED;                            // keep staring at the last point
+  } else {                                              // idle: drift around + tiny jumps (saccades)
+    if (t > G.sacT) { G.sacT = t + rand(.7, 2.4); G.sacY = rand(-.12, .12); G.sacP = rand(-.07, .07); }
+    G.ty = .14 * Math.sin(t * .37) + .06 * Math.sin(t * .91 + 1) + G.sacY;
+    G.tp = .07 * Math.sin(t * .29 + 2) + .03 * Math.sin(t * 1.3) + G.sacP;
+    G.speed = CFG.IDLE_SPEED;
+  }
+  const w = G.speed, lag = 1 - Math.exp(-dt * w * 1.3);   // stage 1: the target eases in, stage 2: critically damped spring
+  G.sy += (G.ty - G.sy) * lag; G.sp += (G.tp - G.sp) * lag;
+  G.vy += (w * w * (G.sy - G.yaw) - 2 * w * G.vy) * dt; G.yaw += G.vy * dt;
+  G.vp += (w * w * (G.sp - G.pitch) - 2 * w * G.vp) * dt; G.pitch += G.vp * dt;
+
+  // staring makes the pupil shrink and the lids narrow a little
+  EYE.threat += ((fixating ? 1 : 0) - EYE.threat) * Math.min(1, dt * 3);
+  EYE.pupilT = fixating ? .8 : 1 + .07 * Math.sin(t * 1.3);
+  EYE.pupil += (EYE.pupilT - EYE.pupil) * Math.min(1, dt * 2.5);
+  EYE.pulse = .5 + .5 * Math.sin(t * (2 + 2 * EYE.threat));
+}
+
+function blink() { if (EYE.blinkT < 0) EYE.blinkT = 0; }
+function stepLids(dt, t) {
+  if (EYE.blinkT < 0 && t > EYE.nextBlink) { blink(); EYE.nextBlink = t + rand(...CFG.BLINK_EVERY) * (Math.random() < .2 ? .12 : 1); } // sometimes a double blink
+  let amt = 0;
+  if (EYE.blinkT >= 0) {
+    EYE.blinkT += dt; const u = EYE.blinkT / .26;
+    amt = u < .4 ? smoothstep(0, 1, u / .4) : 1 - smoothstep(0, 1, (u - .4) / .6);   // closes fast, opens slower
+    if (u >= 1) EYE.blinkT = -1;
+  }
+  EYE.lid = (1 - .14 * EYE.threat) * (1 - .97 * amt);
+}
+
+// Glitch bursts: random now and then, and a small one on every tap.
+function stepGlitch(dt, t) {
+  EYE.glitch *= Math.exp(-dt * 5);
+  if (t > EYE.nextGlitch) { EYE.glitch = rand(.5, 1); EYE.nextGlitch = t + rand(...CFG.GLITCH_EVERY); }
+}
+
+/* ==========================================================================
+   4. CANVAS, CHARACTER GRID AND STATIC MAPS
+   ========================================================================== */
+const canvas = document.getElementById("cv"), ctx = canvas.getContext("2d");
+const codeWin = document.getElementById("codewin");
+const view = { W: 0, H: 0, cw: 0, ch: 0, cols: 0, rows: 0, live: 0, R: 100, ox: 0, oy: 0, dpr: 1, fontPx: 8 };
+// Per-cell maps that never change until the window is resized, so a frame only does the eye maths.
+let NX, NY, NZ, LU, LV, SU, SL, SKN, BAY;
+// Per-cell output of a frame: glyph code + colour levels (0..25).
+let CC, CR, CGG, CB, SHIFT, bloomSmall, bloomTiny;
+
+function resize() {
+  const v = view, r = canvas.getBoundingClientRect();
+  v.dpr = Math.min(CFG.DPR_MAX, window.devicePixelRatio || 1);
+  v.W = r.width; v.H = r.height;
+  canvas.width = v.W * v.dpr; canvas.height = v.H * v.dpr;
+  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+
+  // pick a font so that the screen has about COLS_* columns
+  const portrait = v.H > v.W, cols0 = portrait ? CFG.COLS_PORT : CFG.COLS_LAND;
+  v.fontPx = clamp(Math.round(v.W / cols0 / .6), 5, 12);
+  ctx.font = `bold ${v.fontPx}px ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace`;
+  ctx.textBaseline = "top";
+  v.cw = Math.max(3, Math.round(ctx.measureText("M").width)); v.ch = Math.round(v.fontPx * 1.2);
+  v.cols = Math.floor(v.W / v.cw); v.rows = Math.floor(v.H / v.ch);
+
+  // the eye sits in the free space above the code window
+  const winTop = codeWin.getBoundingClientRect().top - r.top, free = Math.max(120, winTop - 10);
+  v.oy = free / 2; v.ox = v.W / 2;
+  v.live = Math.min(v.rows, Math.ceil((winTop + 8) / v.ch));      // rows hidden behind the code window are skipped
+  v.R = Math.min(v.W * .5, (free / 2 - 14) / (CFG.LID_UP + .06), 520);
+
+  const N = v.cols * v.rows, A = CFG.LID_W, ca = Math.cos(CFG.TILT), sa = Math.sin(CFG.TILT);
+  NX = new Float32Array(N); NY = new Float32Array(N); NZ = new Float32Array(N);
+  LU = new Float32Array(N); LV = new Float32Array(N); SU = new Float32Array(N); SL = new Float32Array(N);
+  SKN = new Float32Array(N); BAY = new Float32Array(N);
+  CC = new Uint16Array(N); CR = new Uint8Array(N); CGG = new Uint8Array(N); CB = new Uint8Array(N); SHIFT = new Int16Array(v.rows);
+  for (let row = 0; row < v.rows; row++) for (let col = 0; col < v.cols; col++) {
+    const i = row * v.cols + col;
+    const X = ((col + .5) * v.cw - v.ox) / v.R, Y = (v.oy - (row + .5) * v.ch) / v.R;   // position in eyeball radii
+    const d2 = X * X + Y * Y;
+    NX[i] = X; NY[i] = Y; NZ[i] = d2 < 1 ? Math.sqrt(1 - d2) : -1;                      // sphere normal (orthographic)
+    const u = X * ca + Y * sa, w = -X * sa + Y * ca;                                      // lid space = rolled screen space
+    LU[i] = u; LV[i] = w;
+    if (Math.abs(u) < A) {                                                               // almond shape of the opening
+      const a = (u + .07) / A, b = (u - .1) / A;
+      SU[i] = Math.pow(Math.max(0, 1 - a * a), .8); SL[i] = Math.pow(Math.max(0, 1 - b * b), 1.1);
+    }
+    SKN[i] = clamp(.5 + .5 * (.6 * noise(X, Y, 1.3, 3) + .4 * noise(X, Y, 2.1, 8)));      // skin texture
+    BAY[i] = BAYER[(row & 3) * 4 + (col & 3)];
+  }
+  bloomSmall = document.createElement("canvas"); bloomTiny = document.createElement("canvas");
+  bloomSmall.width = Math.ceil(canvas.width / 5);  bloomSmall.height = Math.ceil(canvas.height / 5);
+  bloomTiny.width = Math.ceil(canvas.width / 18);  bloomTiny.height = Math.ceil(canvas.height / 18);
+}
+
+/* ==========================================================================
+   5. SHADING: one eyeball + eyelids + skin, evaluated for every character cell
+   ========================================================================== */
+const RN = CFG.RAMP.length, WN = CFG.WORD.length;
+const q25 = v => v <= 0 ? 0 : v >= 1 ? 25 : (v * 25.5) | 0;     // colour -> 26 levels (keeps the retro look)
+
+function shade(t) {
+  const { cols, rows } = view, N = cols * view.live;
+  const G = GAZE, IR = CFG.IRIS, pr = CFG.PUPIL * EYE.pupil;
+  // The eye is rotated by (yaw, pitch). We rotate each surface normal the other way to find where it
+  // sits on the eyeball itself, so the iris and veins turn with the eye.
+  const sy = Math.sin(G.yaw), cy = Math.cos(G.yaw), sp = Math.sin(G.pitch), cp = Math.cos(G.pitch);
+  const fx = sy * cp, fy = sp;                              // the pupil centre on screen (in eyeball radii)
+  const gx = fx - .055, gy = fy + .06;                      // the little window reflection on the cornea
+  const upH = CFG.LID_UP * EYE.lid * (1 + .35 * G.pitch), loH = CFG.LID_LOW * EYE.lid * (1 - .3 * G.pitch);
+  const pulse = EYE.pulse, fast = EYE.glitch > .05;
+
+  for (let i = 0; i < N; i++) {
+    const row = (i / cols) | 0, col = i - row * cols;
+    const X = NX[i], Y = NY[i], v = LV[i], su = SU[i];
+    const up = su * upH, lo = SL[i] * loH;
+    let r, g, b, lum, code = 32, iris = false;
+
+    if (su > 0 && v < up && v > -lo && NZ[i] > 0) {
+      /* ---------- the eyeball ---------- */
+      const nz = NZ[i];
+      const l0 = cy * X - sy * nz;
+      const l1 = -sy * sp * X + cp * Y - cy * sp * nz;
+      const l2 = sy * cp * X + sp * Y + cy * cp * nz;
+      const theta = Math.acos(l2 > 1 ? 1 : l2 < -1 ? -1 : l2), phi = Math.atan2(l1, l0);   // angle away from the pupil axis
+      const dEdge = Math.min(up - v, v + lo), ao = smoothstep(0, .3, dEdge);                // distance to the lid edge
+
+      if (theta < IR + .05) {
+        iris = true;
+        if (theta < pr) { r = .03; g = 0; b = .015; }                                       // pupil
+        else {
+          const tt = (theta - pr) / (IR - pr), n = noise(l0, l1, l2, 3.1);
+          const s1 = .5 + .5 * Math.sin(phi * 26 + 2.4 * n), s2 = .5 + .5 * Math.sin(phi * 71 + 6 * n);
+          const red = clamp(s1 * s1 * (1 - smoothstep(.12, .9, tt)) * 1.15 + .22 * s2 * (1 - tt)); // red spikes around the pupil
+          const gr = .8 - .45 * tt;                                                         // pale grey iris
+          r = gr + (.86 - gr) * red; g = gr + (.05 - gr) * red; b = gr + (.09 - gr) * red;
+          const k = (.4 + .6 * smoothstep(0, .14, tt)) * (1 - .93 * smoothstep(.72, 1.02, tt)); // dark ring at the pupil and at the limbus
+          r *= k; g *= k; b *= k;
+        }
+      } else {
+        const fade = .25 + .75 * smoothstep(IR + .05, IR + .2, theta);
+        const dens = smoothstep(IR + .1, 1.45, theta);                                      // more veins away from the iris
+        const wp = .25 * noise(l1, l2, l0, 1.7);
+        const w1 = noise(l0 + wp, l1 + wp, l2, 2.7), w2 = noise(l0 + .37, l1 - .21, l2 + .5, 5.4);
+        let vein = Math.max(1 - smoothstep(0, .09, Math.abs(w1)), .85 * (1 - smoothstep(0, .06, Math.abs(w2))));
+        vein = clamp(vein * (.4 + .6 * dens) * (.75 + .25 * pulse) * (1 + .4 * EYE.threat));
+        const pink = .2 * dens;
+        r = .93 + (.95 - .93) * pink; g = .9 + (.6 - .9) * pink; b = .9 + (.6 - .9) * pink;  // white of the eye, a bit pink at the corners
+        r += (.74 - r) * vein; g += (.05 - g) * vein; b += (.09 - b) * vein;                  // crimson veins
+        r *= fade; g *= fade; b *= fade;
+      }
+
+      // light: diffuse, darker towards the edge of the ball, shadow under the lids, wet shine, window glint
+      const diff = Math.max(0, X * LIGHT.x + Y * LIGHT.y + nz * LIGHT.z);
+      const sh = (.5 + .7 * diff) * (.45 + .55 * nz) * (.25 + .75 * ao);
+      r *= sh; g *= sh; b *= sh;
+      const hd = X * LIGHT.hx + Y * LIGHT.hy + nz * LIGHT.hz, spec = hd > .85 ? Math.pow(hd, 70) * .3 * ao : 0;   // the shine only exists near the mirror direction
+      let glint = spec;
+      if (theta < IR + .02) { const dx = X - gx, dy = Y - gy, d2 = dx * dx + dy * dy; glint += Math.exp(-d2 / .0009) + .12 * Math.exp(-d2 / .012); }
+      r += glint; g += glint; b += glint;
+
+      // lash line (black) and the wet red rim of the lower lid
+      if (dEdge < .04) { const k = smoothstep(0, .04, dEdge); r *= k; g *= k; b *= k; }
+      if (up - v < .075) { const k = .35 + .65 * smoothstep(0, .075, up - v); r *= k; g *= k; b *= k; }
+      else if (v < 0 && dEdge < .1) { const w = (1 - smoothstep(.04, .1, dEdge)) * .55; r += (.75 - r) * w; g += (.1 - g) * w; b += (.14 - b) * w; }
+
+      const scan = row & 1 ? .88 : 1;                                                       // scanlines
+      r *= scan; g *= scan; b *= scan;
+      lum = clamp(.55 * r + .4 * g + .15 * b);
+      code = CFG.RAMP.charCodeAt(Math.min(RN - 1, (Math.sqrt(lum) * Math.sqrt(Math.sqrt(lum)) * RN) | 0));
+      if (iris && lum > .16 && lum < .72) code = CFG.WORD.charCodeAt((col + row * 3) % WN);  // letters inside the iris
+    } else {
+      /* ---------- skin around the eye: dark, with creases and scattered glyphs ---------- */
+      let dS;
+      if (su > 0) dS = v >= up ? v - up : (v <= -lo ? -lo - v : 0);
+      else dS = Math.hypot(Math.max(0, Math.abs(LU[i]) - CFG.LID_W), v);                   // distance to the opening
+      let l = .05 + .16 * SKN[i];
+      l *= 1 - .85 * (1 - smoothstep(0, .07, dS));                                          // shadow right next to the lid
+      const dd = (dS - .17) / .028; l += .34 * Math.exp(-dd * dd) * (v > 0 ? 1 : .35);      // lid fold
+      const bb = (dS - .5) / .12;  l += .2 * Math.exp(-bb * bb) * (v > 0 ? 1 : .4);         // brow / cheek highlight
+      const sp2 = smoothstep(.58, .9, noise(X * 7 + t * .05, Y * 10, t * .12, 1)) * smoothstep(.2, .7, dS);
+      l += .36 * sp2;                                                                        // slowly drifting white static
+      if (l - .13 - .34 * BAY[i] <= 0) { CC[i] = 32; continue; }
+      l = clamp(l);
+      const wh = clamp(sp2 * 1.2);
+      r = l * (.95 + .05 * wh); g = l * (.2 + .8 * wh); b = l * (.24 + .75 * wh);
+      lum = l;
+      code = CFG.RAMP.charCodeAt(Math.min(RN - 1, (lum * RN) | 0));
+    }
+    CC[i] = code; CR[i] = q25(r); CGG[i] = q25(g); CB[i] = q25(b);
+  }
+
+  // glitch: a few cells flip to random symbols, a few rows slide sideways
+  SHIFT.fill(0);
+  const gl = fast ? EYE.glitch * (.55 + .45 * Math.random()) : 0;
+  if (gl > .03) {
+    for (let k = 0, n = gl * N * .02 | 0; k < n; k++) {
+      const i = Math.random() * N | 0;
+      CC[i] = CFG.GLITCH.charCodeAt(Math.random() * CFG.GLITCH.length | 0); CR[i] = 25; CGG[i] = Math.random() < .5 ? 25 : 8; CB[i] = Math.random() < .5 ? 25 : 8;
+    }
+    for (let k = 0, n = 2 + (gl * 5 | 0); k < n; k++) {
+      const r0 = Math.random() * view.live | 0, h = 1 + (Math.random() * (2 + gl * 8) | 0), s = (Math.random() < .5 ? -1 : 1) * (1 + (Math.random() * gl * 18 | 0));
+      for (let rr = r0; rr < Math.min(view.live, r0 + h); rr++) SHIFT[rr] = s;
+    }
+  }
+  return gl;
+}
+
+/* ==========================================================================
+   6. ASCII DRAWING, MARKERS AND BLOOM
+   ========================================================================== */
+const CHR = [], STY = new Array(26 * 26 * 26);
+const chr = c => CHR[c] || (CHR[c] = String.fromCharCode(c));
+const sty = (r, g, b) => { const k = (r * 26 + g) * 26 + b; return STY[k] || (STY[k] = `rgb(${r * 10},${g * 10},${b * 10})`); };
+
+function drawAscii(gl) {
+  const { cols, cw, ch, W, H } = view, rows = view.live;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const chroma = gl > .03, off = (.5 + gl * 3) * cw;            // glitch: split red and cyan apart
+  if (chroma) ctx.globalCompositeOperation = "lighter";
+  for (let row = 0; row < rows; row++) {
+    const y = row * ch, sh = SHIFT[row];
+    for (let col = 0; col < cols; col++) {
+      const i = row * cols + col, c = CC[i];
+      if (c === 32 || c === 0) continue;
+      const x = (col + sh) * cw;
+      if (x < -cw || x > W) continue;
+      if (chroma) {
+        ctx.fillStyle = sty(CR[i], 0, 0); ctx.fillText(chr(c), x - off, y);
+        ctx.fillStyle = sty(0, CGG[i], CB[i]); ctx.fillText(chr(c), x + off, y);
+      } else { ctx.fillStyle = sty(CR[i], CGG[i], CB[i]); ctx.fillText(chr(c), x, y); }
+    }
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+// A little ring of glyphs where you touched, so you can see what the eye is looking at.
+function drawMarkers(t) {
+  const list = MARKS;
+  for (let k = list.length - 1; k >= 0; k--) {
+    const m = list[k], held = m.held, age = t - m.t0, life = held ? 1 : 1 - age / 1.6;
+    if (life <= 0) { list.splice(k, 1); continue; }
+    const rad = held ? 20 + 2 * Math.sin(t * 8) : 16 + 26 * (1 - (1 - Math.min(1, age / .9)) ** 3), n = 12;
+    ctx.fillStyle = `rgba(255,${90 + 60 * life | 0},${110 + 50 * life | 0},${(life * .9).toFixed(3)})`;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + (held ? t * 1.5 : 0);
+      ctx.fillText("+*:."[i & 3], m.x + Math.cos(a) * rad - view.cw / 2, m.y + Math.sin(a) * rad * .62 - view.ch / 2);
+    }
+    ctx.fillText("+", m.x - view.cw / 2, m.y - view.ch / 2);
+  }
+}
+
+// Soft glow: re-draw the frame at 1/5 and 1/18 size and add it back with "lighter".
+function drawBloom() {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const layer of [bloomSmall, bloomTiny]) {
+    const g = layer.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.clearRect(0, 0, layer.width, layer.height);
+    g.drawImage(canvas, 0, 0, layer.width, layer.height);
+    ctx.drawImage(layer, 0, 0, view.W, view.H);
+  }
+  ctx.restore();
+}
+
+function drawHint() {
+  if (hint <= .01) return;
+  ctx.fillStyle = `rgba(255,120,140,${(hint * .55).toFixed(3)})`;
+  ctx.fillText(CFG.HINT, Math.round((view.W - ctx.measureText(CFG.HINT).width) / 2), 12);
+}
+
+/* ==========================================================================
+   7. TOUCH / MOUSE:  tap = the eye slowly turns to it,  hold + drag = it follows
+   ========================================================================== */
+const P = { down: false, dragging: false, id: -1, x: 0, y: 0, sx: 0, sy: 0, t0: 0 };   // the one active pointer
+const MARKS = [];                                                                     // glyph rings drawn at touch points
+let hint = 1, hintFade = false;
+
+const localXY = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+const secs = () => performance.now() / 1000;
+
+canvas.addEventListener("pointerdown", e => {
+  if (P.down) return;
+  canvas.setPointerCapture(e.pointerId);
+  const p = localXY(e), t = secs();
+  Object.assign(P, { down: true, dragging: false, id: e.pointerId, x: p.x, y: p.y, sx: p.x, sy: p.y, t0: t });
+  MARKS.push({ x: p.x, y: p.y, t0: t, held: true });
+  [GAZE.ty, GAZE.tp] = lookAt(p.x, p.y);                                 // aim right away, even if the tap is over before the next frame
+  EYE.pupil = 1.3; EYE.glitch = Math.max(EYE.glitch, .35);               // a startled flash, then it settles
+  hintFade = true;
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!P.down || e.pointerId !== P.id) return;
+  const p = localXY(e); P.x = p.x; P.y = p.y;
+  if (!P.dragging && Math.hypot(p.x - P.sx, p.y - P.sy) > 6) P.dragging = true;   // moved: switch to follow mode
+  const m = MARKS.find(k => k.held); if (m) { m.x = p.x; m.y = p.y; }
+});
+
+function endPointer(e) {
+  if (!P.down || e.pointerId !== P.id) return;
+  const t = secs();
+  [GAZE.ty, GAZE.tp] = lookAt(P.x, P.y);
+  P.down = false;
+  GAZE.holdUntil = t + (P.dragging ? CFG.DRAG_HOLD : CFG.TAP_HOLD);          // keep staring for a moment, then wander again
+  for (const m of MARKS) if (m.held) { m.held = false; m.t0 = t; }
+  P.dragging = false;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+const inCodeWindow = el => !!(el && el.closest && el.closest("#codewin"));
+addEventListener("keydown", e => {
+  if (inCodeWindow(e.target)) return;                         // inside the code window keys scroll the code
+  if (e.code === "Space") { e.preventDefault(); blink(); EYE.glitch = Math.max(EYE.glitch, .5); }
+});
+addEventListener("resize", resize);
+
+/* ==========================================================================
+   8. CODE WINDOW: source view, syntax colours, auto-scroll
+   ========================================================================== */
+const codeBody = document.getElementById("codebody");
+const codeLines = document.getElementById("codelines");
+const lnStat = document.getElementById("lnstat");
+
+const KEYWORDS = new Set(("const let var function return if else for while do of in new typeof instanceof " +
+  "class extends break continue switch case default try catch finally throw this true false null " +
+  "undefined async await yield").split(" "));
+const BUILTINS = new Set(("Math Number String Array Object JSON Float32Array Int16Array Int32Array Uint8Array Uint16Array " +
+  "Infinity NaN Set Map document window performance console requestAnimationFrame addEventListener " +
+  "getSelection").split(" "));
+// groups: 1 comment, 2 string, 3 number, 4 identifier  (\x60 = backtick)
+const TOKEN_RE = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\x60(?:\\.|[^\x60\\])*\x60)|(0x[0-9a-fA-F]+|\d*\.?\d+(?:e[+-]?\d+)?)|([A-Za-z_$][\w$]*)/g;
+
+const escapeHtml = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Turn source text into an array of highlighted HTML lines (tokens may span lines, e.g. block comments).
+function highlight(src) {
+  const lines = [""];
+  const push = (text, cls) => text.split("\n").forEach((part, i) => {
+    if (i) lines.push("");
+    if (part) lines[lines.length - 1] += cls ? `<span class="${cls}">${escapeHtml(part)}</span>` : escapeHtml(part);
+  });
+  let last = 0, m;
+  TOKEN_RE.lastIndex = 0;
+  while ((m = TOKEN_RE.exec(src))) {
+    push(src.slice(last, m.index));
+    let cls = "";
+    if (m[1]) cls = "c";
+    else if (m[2]) cls = "s";
+    else if (m[3]) cls = "n";
+    else {
+      const w = m[4], after = src.slice(TOKEN_RE.lastIndex, TOKEN_RE.lastIndex + 4);
+      cls = KEYWORDS.has(w) ? "k" : BUILTINS.has(w) ? "b" : /^\s*\(/.test(after) ? "f"
+          : /^[A-Z][A-Z0-9_]+$/.test(w) ? "u" : "";
+    }
+    push(m[0], cls);
+    last = TOKEN_RE.lastIndex;
+  }
+  push(src.slice(last));
+  return lines;
+}
+
+const SOURCE = document.querySelector("script").textContent.replace(/^\n+/, "").replace(/\s+$/, "");
+const HTML_LINES = highlight(SOURCE);
+codeLines.innerHTML = HTML_LINES.map((h, i) =>
+  `<div class="l"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("");
+
+// Auto-scroll: slow and smooth, pauses while the user scrolls, hovers, or selects text, then resumes.
+const START_LINE = SOURCE.split("\n").findIndex(l => l.includes("3. EYE MODEL")) + 1;   // begin at the eye code
+const SCROLL = { speed: 22, idleMs: 2500, endPauseMs: 1600, startLine: START_LINE };
+let autoY = 0, lastTick = null, userUntil = 0, hovering = false, endSince = 0, fading = false;
+
+const markUser = () => { userUntil = performance.now() + SCROLL.idleMs; };
+["wheel", "touchstart", "pointerdown", "keydown"].forEach(ev =>
+  codeBody.addEventListener(ev, markUser, { passive: true }));
+codeBody.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hovering = true; });
+codeBody.addEventListener("pointerleave", () => { hovering = false; });
+codeBody.addEventListener("scroll", () => {
+  if (Math.abs(codeBody.scrollTop - autoY) > 2) { autoY = codeBody.scrollTop; markUser(); } // manual scroll
+  updateLineStatus();
+}, { passive: true });
+
+function updateLineStatus() {
+  const first = codeLines.firstElementChild, lh = first ? first.getBoundingClientRect().height || 1 : 1;
+  lnStat.textContent = `Ln ${Math.floor(codeBody.scrollTop / lh + .01) + 1} / ${HTML_LINES.length}`;
+}
+
+// Scroll offset that puts line n at the top of the window.
+function lineOffset(n) {
+  const el = codeLines.children[Math.min(n, HTML_LINES.length) - 1];
+  return el ? el.getBoundingClientRect().top - codeLines.getBoundingClientRect().top : 0;
+}
+
+function rewindCode() { // fade out, jump back to the start line, fade in
+  fading = true;
+  codeLines.classList.add("fade");
+  setTimeout(() => {
+    autoY = lineOffset(SCROLL.startLine); codeBody.scrollTop = autoY; endSince = 0;
+    codeLines.classList.remove("fade");
+    setTimeout(() => { fading = false; }, 450);
+  }, 480);
+}
+
+function codeTick(ts) {
+  const dt = lastTick === null ? 0 : Math.min(.1, (ts - lastTick) / 1000);
+  lastTick = ts;
+  const max = codeBody.scrollHeight - codeBody.clientHeight;
+  const sel = getSelection();
+  const selecting = sel && !sel.isCollapsed && codeBody.contains(sel.anchorNode);
+  if (!fading && !hovering && !selecting && performance.now() > userUntil && max > 0) {
+    if (autoY >= max - .5) {
+      if (!endSince) endSince = ts;
+      else if (ts - endSince > SCROLL.endPauseMs) rewindCode();
+    } else {
+      endSince = 0;
+      autoY = Math.min(max, autoY + SCROLL.speed * dt);
+      codeBody.scrollTop = autoY;
+    }
+  }
+  requestAnimationFrame(codeTick);
+}
+
+/* ==========================================================================
+   9. MAIN LOOP
+   ========================================================================== */
+const statText = document.getElementById("statText");
+let fpsFrames = 0, fpsT = 0, fpsVal = 0, statT = 0, lastTs = null;
+const fmt = v => (v >= 0 ? "+" : "") + v.toFixed(2);
+
+function loop(ts) {
+  const dt = lastTs === null ? 0 : Math.min(.05, (ts - lastTs) / 1000), t = ts / 1000;
+  lastTs = ts;
+  stepGaze(dt, t); stepLids(dt, t); stepGlitch(dt, t);
+  if (hintFade) hint = Math.max(0, hint - dt * .8);
+
+  const gl = shade(t);
+  drawAscii(gl);
+  drawMarkers(t);
+  drawBloom();
+  drawHint();
+
+  fpsFrames++;
+  if (ts - fpsT >= 500) { fpsVal = fpsFrames * 1000 / (ts - fpsT); fpsFrames = 0; fpsT = ts; }
+  if (ts - statT >= 100) {                                    // update the window's status bar a few times per second
+    statT = ts;
+    statText.textContent = `look ${fmt(GAZE.yaw)} ${fmt(GAZE.pitch)} · ${String(Math.round(fpsVal)).padStart(2, " ")} fps`;
+  }
+  requestAnimationFrame(loop);
+}
+
+resize();
+autoY = lineOffset(SCROLL.startLine); codeBody.scrollTop = autoY;
+updateLineStatus();
+requestAnimationFrame(loop);
+requestAnimationFrame(codeTick);
+</script>
+</body>
+</html>
