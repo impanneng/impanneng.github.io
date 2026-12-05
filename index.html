@@ -1068,11 +1068,60 @@
   .lnk .link { border-bottom-color: #1b2038; }
   .tile.snap { border-color: #ffc27a; }
   @media (prefers-reduced-motion: reduce) { #prism { transition: none; } }
+
+  /* ====== THEMES: live ASCII-cell wallpapers + picker + Clawd mascot ====== */
+  #wall { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.4s ease .3s; }
+  body.in #wall { opacity: 1; }
+  #wall-dim { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: #000; opacity: 0; transition: opacity .6s; }
+  body.wallon .bg-orbs { display: none; }
+  body.wallon #prism { opacity: 0; }
+  body:not(.in) #th-btn, body:not(.in) #th-panel, body:not(.in) #clawd { display: none; }
+  .th-btn { bottom: max(46px, calc(env(safe-area-inset-bottom) + 34px)) !important; }
+  #th-panel { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: 84px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 110px); overflow: auto; z-index: 125;
+    padding: 14px; border-radius: 18px; background: rgba(14,16,24,.88); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    box-shadow: 0 20px 60px rgba(0,0,0,.5); color: var(--text); font-size: 11px; transform-origin: bottom right; transform: scale(.92) translateY(10px); opacity: 0; visibility: hidden;
+    transition: transform .3s cubic-bezier(.2,.9,.3,1.2), opacity .25s, visibility 0s .3s; }
+  #th-panel.open { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
+  .th-hd { display: flex; align-items: center; gap: 10px; }
+  .th-ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 18px; color: #1a0f00; background: linear-gradient(135deg, #ffa84a, #ff6fa5); }
+  .th-hd div { flex: 1; min-width: 0; } .th-hd b { display: block; font-size: 13px; } .th-hd span { color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .th-hd button, .th-seg button { font: inherit; color: var(--muted); background: rgba(255,255,255,.06); border: 0; border-radius: 7px; padding: 5px 8px; cursor: pointer; transition: background .2s, color .2s; }
+  .th-hd button:hover, .th-seg button:hover { color: var(--text); }
+  .th-h { margin-top: 14px; letter-spacing: .22em; color: #8d93b4; font-size: 9.5px; }
+  .th-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
+  .th-t { position: relative; height: 52px; border-radius: 10px; border: 2px solid transparent; color: #fff; font: 600 10px "JetBrains Mono", monospace; text-align: left; padding: 0 7px 6px;
+    display: flex; align-items: flex-end; cursor: pointer; overflow: hidden; text-shadow: 0 1px 3px #000a; transition: transform .2s, border-color .2s; }
+  .th-t:hover { transform: translateY(-2px); }
+  .th-t i { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--ac); }
+  .th-t.on { border-color: var(--ac); } .th-t.on i { width: 14px; height: 14px; top: 4px; right: 4px; display: grid; place-items: center; font: 700 9px sans-serif; color: #111; font-style: normal; }
+  .th-set { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); }
+  .th-r { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; color: #aab; }
+  .th-seg { display: flex; gap: 3px; } .th-seg button.on { background: var(--accent); color: #1a0f00; }
+  .th-ft { margin-top: 10px; text-align: center; color: var(--dim); font-size: 10px; }
+
+  #clawd { position: fixed; left: 0; bottom: 6px; z-index: 60; pointer-events: none; will-change: transform; }
+  #clawd .fl { pointer-events: auto; cursor: pointer; width: 66px; height: 48px; }
+  #clawd.flip .fl { transform: scaleX(-1); }
+  #clawd svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+  #clawd .s2 { opacity: 0; } #clawd .eyes rect { transform-box: fill-box; transform-origin: center; animation: cBlink 4.2s infinite; }
+  #clawd.walk svg { animation: cHop .36s steps(2) infinite; }
+  #clawd.walk .s1 { animation: cS1 .36s steps(1) infinite; } #clawd.walk .s2 { animation: cS2 .36s steps(1) infinite; }
+  #clawd.jump svg { animation: cJump .55s cubic-bezier(.3,.9,.4,1); }
+  .bub { position: absolute; bottom: 100%; left: 33px; transform: translate(-50%, 4px); margin-bottom: 4px; white-space: nowrap; padding: 6px 10px; border-radius: 10px; font: 400 10px "Silkscreen", monospace;
+    background: rgba(14,16,24,.92); color: var(--text); border: 1px solid var(--accent); opacity: 0; transition: opacity .25s, transform .25s; }
+  #clawd.talk .bub { opacity: 1; transform: translate(-50%, 0); }
+  @keyframes cBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  @keyframes cHop { 50% { transform: translateY(-3px); } }
+  @keyframes cS1 { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes cS2 { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
+  @keyframes cJump { 0% { transform: translateY(0) scale(1.1, .85); } 40% { transform: translateY(-30px) scale(.92, 1.1); } 100% { transform: translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { #wall, #wall-dim { transition: none; } #clawd.walk svg, #clawd.walk .s1, #clawd.walk .s2 { animation: none; } }
 </style>
 </head>
 <body>
 <div class="beams"></div>
 <canvas id="prism"></canvas>
+<canvas id="wall"></canvas><div id="wall-dim"></div>
 <div class="scan"></div>
 <canvas id="trail"></canvas>
 <canvas id="swarm" aria-hidden="true"></canvas>
@@ -2663,6 +2712,147 @@
     document.getElementById("lite-toggle").addEventListener("click", () => setTimeout(() => { draw(); wake(); }, 0));
     size(); wake();
   })();
+</script>
+
+
+<button type="button" class="lite-toggle th-btn" id="th-btn" aria-expanded="false" title="Themes">THEMES</button>
+<div id="th-panel" role="dialog" aria-label="Themes"></div>
+<div id="clawd" aria-hidden="true"><div class="bub"></div><div class="fl">
+  <svg viewBox="0 0 15 11" shape-rendering="crispEdges"><rect x="2" y="1" width="11" height="6" fill="#d97757"/><rect x="0" y="3" width="2" height="2" fill="#d97757"/><rect x="13" y="3" width="2" height="2" fill="#d97757"/>
+    <g class="eyes" fill="#1a0f0a"><rect x="4" y="3" width="1" height="2"/><rect x="10" y="3" width="1" height="2"/></g>
+    <g class="s1" fill="#d97757"><rect x="3" y="7" width="1" height="3"/><rect x="9" y="7" width="1" height="3"/><rect x="5" y="7" width="1" height="2"/><rect x="11" y="7" width="1" height="2"/></g>
+    <g class="s2" fill="#d97757"><rect x="3" y="7" width="1" height="2"/><rect x="9" y="7" width="1" height="2"/><rect x="5" y="7" width="1" height="3"/><rect x="11" y="7" width="1" height="3"/></g></svg></div></div>
+
+<script>
+/* ====== THEMES: ASCII-cell live wallpapers, picker, tile-flip transition, Clawd mascot ====== */
+(() => {
+  const $ = id => document.getElementById(id), body = document.body, root = document.documentElement;
+  const cv = $("wall"), g = cv.getContext("2d"), dim = $("wall-dim"), panel = $("th-panel"), btn = $("th-btn");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, lite = () => root.classList.contains("lite");
+  const GL = "tS:%;Xo.", CELL = { S: 9, M: 13, L: 18 }, DEF = { motion: "smooth", speed: 1, size: "L", dim: 40 };
+  let cols = 0, rows = 0, dpr = 1, cs = 18, A, Bf, BUF, S = { ...DEF }, T = 0, lastT = 0, lastR = 0, raf = 0, prev = null, p = 1, ox = .5, oy = .5;
+
+  const H = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const P = (i, j, c, a, gl) => { i = Math.round(i); j = Math.round(j); if (i < 0 || j < 0 || i >= cols || j >= rows) return; const o = (j * cols + i) * 5; if (a < BUF[o + 3]) return; BUF[o] = c[0]; BUF[o + 1] = c[1]; BUF[o + 2] = c[2]; BUF[o + 3] = a; BUF[o + 4] = gl; };
+  const disc = (cx, cy, r, c, a, gl, soft) => { for (let j = Math.floor(cy - r); j <= cy + r; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) { const d = Math.hypot(i - cx, j - cy); if (d <= r) P(i, j, c, soft ? a * (1 - d / (r + 1)) : a, gl); } };
+  const clouds = (t, y0, c, a) => { for (let j = 0; j < rows; j++) { const v = j / rows; for (let i = 0; i < cols; i++) { const x = i / cols, w = .5 + .5 * Math.sin(x * 9 + t * .25 + Math.sin(v * 7) * 2) * Math.sin(v * 14 - t * .1 + x * 3), m = sm(.55, .95, w) * sm(y0 - .14, y0, v) * (1 - sm(y0 + .05, y0 + .2, v)); if (m > .08) P(i, j, c, m * a, (i + j) % 2 ? 2 : 0); } } };
+  const twinkle = (t, c, n) => { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (H(i, j) < n) P(i, j, c, .3 + .35 * Math.sin(t * 1.6 + H(j, i) * 9), 7); };
+  const mk = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+  const fall = (t, arr, sx, sy, c, gl) => { for (const s of arr) { const x = ((s.x * cols + t * sx * s.v + Math.sin(t * .8 + s.p) * 2) % cols + cols) % cols, y = (s.y * rows + t * sy * s.v) % rows; P(x, y, c, .85, gl[s.k % gl.length]); P(x - sx * .4, y - 1, c, .3, 7); } };
+  const petals = mk(70, k => ({ x: Math.random(), y: Math.random(), v: .6 + Math.random() * .8, p: Math.random() * 6, k })), flakes = mk(90, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k })),
+    embers = mk(60, k => ({ x: Math.random(), y: Math.random(), v: .5 + Math.random(), p: Math.random() * 6, k })), warp = mk(150, k => ({ a: Math.random() * 6.283, z: Math.random(), k })),
+    flies = mk(16, k => ({ ph: Math.random() * 6, k1: .6 + Math.random(), k2: .6 + Math.random() })), pads = mk(7, k => ({ x: .1 + H(k, 1) * .8, y: .15 + H(k, 2) * .75, r: 2 + H(k, 3) * 2 }));
+  const KOI = [{ ph: 0, c: [255, 96, 56] }, { ph: 2.6, c: [247, 244, 232] }];
+
+  const TH = [
+    { id: "moon", n: "Moonlit", bg: ["#0b1a4a", "#050a24"], ac: "#ffd98a", fn(t) { const mx = cols * .78, my = rows * .3, r = Math.max(3, rows * .12); for (let j = Math.floor(my - r); j <= my + r; j++) for (let i = Math.floor(mx - r); i <= mx + r; i++) if (Math.hypot(i - mx, j - my) < r && Math.hypot(i - mx - r * .5, j - my + r * .15) > r * .88) P(i, j, [255, 232, 160], .95, 1); clouds(t, .66, [120, 140, 225], .55); twinkle(t, [220, 230, 255], .012); } },
+    { id: "clawd", n: "Clawd", bg: ["#2a1a14", "#0f0907"], ac: "#d97757", fn(t) { fall(t, embers, 0, -3, [217, 119, 87], [7, 3, 0]); for (const s of embers) { const y = ((s.y * rows - t * 3 * s.v) % rows + rows) % rows; P(s.x * cols + Math.sin(t + s.p) * 2, y, [255, 175, 115], .8, 7); } } },
+    { id: "koi", n: "Koi Pond", bg: ["#1f8a86", "#0d4a56"], ac: "#ff7a45", fn(t) { for (const d of pads) disc(d.x * cols, d.y * rows, d.r, [60, 160, 96], .55, 6); for (const f of KOI) for (let m = 11; m >= 0; m--) { const tt = t - m * .13 + f.ph, x = cols * (.5 + .36 * Math.sin(tt * .31)), y = rows * (.5 + .3 * Math.sin(tt * .43 + 1)); disc(x, y, 1.1 + 1.6 * Math.sin((m + 1) / 13 * Math.PI), H(m, f.ph) < .4 ? [250, 250, 240] : f.c, .95, m % 3 ? 5 : 3); } } },
+    { id: "fire", n: "Fireflies", bg: ["#081109", "#02050a"], ac: "#c8e04a", fn(t) { for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (H(i, j) < .02) P(i, j, [60, 90, 40], .25, 7); for (const f of flies) { const x = cols * (.5 + .44 * Math.sin(t * .11 * f.k1 + f.ph)), y = rows * (.5 + .42 * Math.sin(t * .09 * f.k2 + f.ph * 2)), b = .5 + .5 * Math.sin(t * 1.4 + f.ph * 3); disc(x, y, 3, [150, 170, 40], .55 * b, 7, true); P(x, y, [235, 245, 100], .4 + .6 * b, 0); } } },
+    { id: "star", n: "Star Voyage", bg: ["#1a1245", "#060414"], ac: "#ff6fa5", fn(t) { const mr = Math.hypot(cols, rows) / 2; for (const s of warp) { const q = (t * .12 + s.z) % 1, r = q * q * mr; for (let k = 0; k < 3; k++) { const rr = r - k * 1.3; P(cols / 2 + Math.cos(s.a) * rr, rows / 2 + Math.sin(s.a) * rr, s.k % 3 ? [255, 255, 255] : [255, 130, 190], q * (1 - k * .3), k ? 7 : 1); } } } },
+    { id: "sakura", n: "Sakura Dusk", bg: ["#3a1f5e", "#170d30"], ac: "#ff8fc0", fn(t) { fall(t, petals, 1.6, 2.4, [255, 150, 190], [3, 4]); } },
+    { id: "neon", n: "Neon Rain", bg: ["#0c0820", "#04030f"], ac: "#ff3fa4", fn(t) { for (let i = 0; i < cols; i++) { if (H(i, 1) > .22) continue; const len = 5 + H(i, 3) * 8, hd = (t * (4 + H(i, 2) * 8) + H(i, 4) * rows * 2) % (rows + len), c2 = H(i, 5) < .5 ? [255, 63, 164] : [70, 200, 255]; for (let q = 0; q < len; q++) { const y = Math.floor(hd - q); if (y >= 0 && y < rows) P(i, y, q ? c2 : [210, 255, 255], (1 - q / len) * .9, Math.floor(H(i, y) * 8)); } } } },
+    { id: "jelly", n: "Jellyfish", bg: ["#0a2a5a", "#030a24"], ac: "#9a7bff", fn(t) { const C = [[150, 120, 255], [90, 200, 255], [255, 130, 200], [120, 160, 255]]; for (let k = 0; k < 4; k++) { const r = Math.max(3, rows * .08) * (1 + .12 * Math.sin(t * 2 + k)), cx = cols * (.15 + .23 * k) + Math.sin(t * .3 + k * 2) * 3, cy = rows * (1.15 - ((t * .018 + k * .27) % 1) * 1.4); for (let j = Math.floor(cy - r); j <= cy; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) { const dx = (i - cx) / r, dy = (j - cy) / (r * .85), d = dx * dx + dy * dy; if (d <= 1) P(i, j, C[k], .5 + .35 * (1 - d), 6); } for (let m = -2; m <= 2; m++) for (let q = 1; q < 9; q++) P(cx + m * r * .45 + Math.sin(t * 2 + q * .6 + m) * 1.2, cy + q, C[k], (1 - q / 9) * .6, 7); } } },
+    { id: "snow", n: "Snow Cabin", bg: ["#16264a", "#0a1226"], ac: "#bfe0ff", fn(t) { fall(t, flakes, .3, 1.7, [225, 238, 255], [7, 6, 2]); } },
+    { id: "def", n: "Default", col: 1, def: 1, bg: ["#080c22", "#010208"], ac: "#ffa84a" },
+    { id: "sunset", n: "Sunset Cloud", col: 1, bg: ["#2b1a4a", "#b4543c"], ac: "#ff9a5c" },
+    { id: "sak", n: "Sakura", col: 1, bg: ["#f3c6d6", "#8a5a8e"], ac: "#ff6fa5", min: .5 },
+    { id: "term", n: "Terminal", col: 1, bg: ["#02140a", "#0a4a24"], ac: "#3cff8a" },
+    { id: "sea", n: "Night Sea", col: 1, bg: ["#06122e", "#1558a8"], ac: "#4aa8ff" },
+    { id: "paper", n: "Old Paper", col: 1, bg: ["#d9c7a0", "#7a5c3e"], ac: "#c8693a", min: .5 }
+  ];
+  TH.forEach(t => { if (t.col && !t.def) t.fn = tt => twinkle(tt, [255, 255, 255], .014); });
+  let cur = TH[0];
+
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 1.5); cs = CELL[lite() ? "L" : S.size] * dpr;
+    cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+    cols = Math.ceil(cv.width / cs); rows = Math.ceil(cv.height / cs); A = new Float32Array(cols * rows * 5); Bf = new Float32Array(cols * rows * 5); draw();
+  }
+  function cell(b, o, i, j, sc) {
+    const a = b[o + 3]; if (a < .02 || sc < .02) return; const w = cs * sc, x = (i + .5) * cs, y = (j + .5) * cs;
+    g.fillStyle = `rgba(${b[o] | 0},${b[o + 1] | 0},${b[o + 2] | 0},${a * .85})`; g.fillRect(x - w / 2 + .75 * dpr, y - w / 2 + .75 * dpr, w - 1.5 * dpr, w - 1.5 * dpr);
+    if (cs >= 11 * dpr && sc > .6) { g.fillStyle = `rgba(255,255,255,${a * .5})`; g.fillText(GL[b[o + 4]], x, y + dpr * .5); }
+  }
+  function bg(t, a) { if (!t.bg) return; const gr = g.createLinearGradient(0, 0, cv.width * .35, cv.height); gr.addColorStop(0, t.bg[0]); gr.addColorStop(1, t.bg[1]); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1; }
+  function draw() {
+    if (!cols) return; const tt = S.motion === "cell" ? Math.floor(T * 3) / 3 : T, e = prev ? p * p * (3 - 2 * p) : 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    if (prev) bg(prev, 1 - e); bg(cur, e);
+    BUF = A; A.fill(0); cur.fn && cur.fn(tt); if (prev) { BUF = Bf; Bf.fill(0); prev.fn && prev.fn(tt); }
+    g.font = `600 ${cs * .55}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle"; const mr = Math.hypot(cols, rows);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const o = (j * cols + i) * 5;
+      if (!prev) { cell(A, o, i, j, 1); continue; }
+      const L = Math.max(0, Math.min(1, (e * 1.5 - Math.hypot(i - ox * cols, j - oy * rows) / mr) / .5));      // tile-flip wave spreading from the clicked tile
+      if (L < .5) cell(Bf, o, i, j, 1 - 2 * L); else cell(A, o, i, j, 2 * L - 1);
+    }
+  }
+  function loop(now) {
+    raf = requestAnimationFrame(loop); if (now - lastR < (lite() ? 64 : 31)) return; lastR = now;
+    const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; T += dt * S.speed; if (prev) { p += dt / 1.3; if (p >= 1) { prev = null; p = 1; } }
+    if (!cur.def && typeof PRISM !== "undefined") PRISM.stop(); draw();
+  }
+  const wake = () => { if (!raf && body.classList.contains("in") && !document.hidden && !reduce) { lastT = performance.now(); raf = requestAnimationFrame(loop); } };
+  const sleep = () => { cancelAnimationFrame(raf); raf = 0; };
+  function apply() {
+    body.classList.toggle("wallon", !cur.def); dim.style.opacity = cur.def ? 0 : Math.max(S.dim / 100, cur.min || 0);
+    cur.def ? root.style.removeProperty("--accent") : root.style.setProperty("--accent", cur.ac);
+    if (cur.def && typeof PRISM !== "undefined") PRISM.start();
+    try { localStorage.setItem("wp", JSON.stringify({ id: cur.id, S })); } catch (e) {}
+    render(); if (reduce) { if (prev) { prev = null; p = 1; } draw(); }
+  }
+  function setTheme(id, ev) {
+    const t = TH.find(x => x.id === id); if (!t || t === cur) return;
+    prev = reduce ? null : cur; p = 0; cur = t; ox = ev ? ev.clientX / innerWidth : .5; oy = ev ? ev.clientY / innerHeight : .5; apply();
+    if (window.__clawd) window.__clawd("Nice! " + t.n + " ✦");
+  }
+  const seg = (k, opts, lab) => `<div class="th-r"><span>${lab}</span><div class="th-seg">${opts.map(([v, l]) => `<button data-k="${k}" data-v="${v}">${l}</button>`).join("")}</div></div>`;
+  const tiles = col => TH.filter(t => !!t.col === col).map(t => `<button class="th-t" data-id="${t.id}" style="background:linear-gradient(160deg,${t.bg[0]},${t.bg[1]});--ac:${t.ac}">${t.n}<i></i></button>`).join("");
+  panel.innerHTML = `<div class="th-hd"><div class="th-ic">✳</div><div><b>AI Chat Themes</b><span id="th-sub"></span></div><button data-reset>Reset</button></div>
+    <div class="th-h">LIVE WALLPAPERS</div><div class="th-g">${tiles(false)}</div><div class="th-h">COLORS</div><div class="th-g">${tiles(true)}</div>
+    <div class="th-set"><div class="th-h" style="margin:0">WALLPAPER</div>${seg("motion", [["cell", "Cell by cell"], ["smooth", "Smooth"]], "Motion")}${seg("speed", [[1, "1x"], [2, "2x"], [4, "4x"], [8, "8x"], [16, "16x"]], "Speed")}${seg("size", [["S", "S"], ["M", "M"], ["L", "L"]], "Cell size")}${seg("dim", [[0, "0%"], [20, "20%"], [40, "40%"], [60, "60%"], [80, "80%"]], "Backdrop")}</div>
+    <div class="th-ft">changes apply live</div>`;
+  function render() {
+    panel.querySelectorAll(".th-t").forEach(b => { const on = b.dataset.id === cur.id; b.classList.toggle("on", on); b.querySelector("i").textContent = on ? "✓" : ""; });
+    panel.querySelectorAll(".th-seg button").forEach(b => b.classList.toggle("on", String(S[b.dataset.k]) === b.dataset.v));
+    $("th-sub").textContent = cur.n;
+  }
+  panel.addEventListener("click", e => {
+    const t = e.target.closest(".th-t"), s = e.target.closest(".th-seg button");
+    if (t) setTheme(t.dataset.id, e);
+    else if (s) { const k = s.dataset.k; S[k] = isNaN(s.dataset.v) ? s.dataset.v : +s.dataset.v; if (k === "size") size(); apply(); }
+    else if (e.target.closest("[data-reset]")) { S = { ...DEF }; size(); if (cur !== TH[0]) setTheme(TH[0].id, e); else apply(); }
+  });
+  btn.addEventListener("click", e => { e.stopPropagation(); const o = panel.classList.toggle("open"); btn.setAttribute("aria-expanded", o); });
+  document.addEventListener("pointerdown", e => { if (!e.target.closest("#th-panel, #th-btn")) { panel.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") panel.classList.remove("open"); });
+  try { const v = JSON.parse(localStorage.getItem("wp")); if (v) { S = { ...DEF, ...v.S }; cur = TH.find(x => x.id === v.id) || cur; } } catch (e) {}
+  addEventListener("resize", size); addEventListener("litechange", size);
+  document.addEventListener("visibilitychange", () => document.hidden ? sleep() : wake());
+  new MutationObserver(() => { if (body.classList.contains("in")) { wake(); apply(); } }).observe(body, { attributes: true, attributeFilter: ["class"] });
+  size(); render();
+
+  /* ====== Clawd mascot: walks along the bottom, follows the cursor with its eyes, talks when clicked ====== */
+  (() => {
+    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl");
+    const L = ["Hi, I'm Clawd!", "Try another theme →", "*clack clack*", "Feed the koi?", "Click me again!", "What's cooking tonight?"];
+    let x = 60, dir = 1, mode = "idle", until = 0, last = 0, bt = 0, jt = 0;
+    const say = m => { bub.textContent = m; el.classList.add("talk"); clearTimeout(bt); bt = setTimeout(() => el.classList.remove("talk"), 2400); };
+    window.__clawd = m => { say(m); el.classList.remove("jump"); void el.offsetWidth; el.classList.add("jump"); clearTimeout(jt); jt = setTimeout(() => el.classList.remove("jump"), 600); };
+    fl.addEventListener("click", () => window.__clawd(L[(Math.random() * L.length) | 0]));
+    addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); eyes.setAttribute("transform", `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`); }, { passive: true });
+    function tick(n) {
+      requestAnimationFrame(tick); if (!body.classList.contains("in") || document.hidden) { last = n; return; }
+      const dt = Math.min(.05, (n - last) / 1000); last = n;
+      if (!reduce && n > until) { mode = mode === "walk" ? "idle" : "walk"; until = n + (mode === "walk" ? 3000 + Math.random() * 4000 : 1800 + Math.random() * 2500); if (mode === "walk" && Math.random() < .5) dir *= -1; el.classList.toggle("walk", mode === "walk"); if (mode === "idle" && Math.random() < .4) say(L[(Math.random() * L.length) | 0]); }
+      if (mode === "walk") { x += dir * 46 * dt; const mx = Math.max(100, innerWidth - 190); if (x > mx) { x = mx; dir = -1; } if (x < 8) { x = 8; dir = 1; } }
+      el.style.transform = `translateX(${x}px)`; el.classList.toggle("flip", dir < 0);
+    }
+    requestAnimationFrame(tick);
+  })();
+})();
 </script>
 
 </body>
