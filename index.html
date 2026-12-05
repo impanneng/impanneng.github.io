@@ -958,6 +958,19 @@
   .sleeve img { position: absolute; inset: 0; }
   .sleeve.has-cover::before, .sleeve.has-cover .sl-txt { display: none; }
   .music .player.sp #m-cover { display: none; }
+
+  /* ====== hero aquarium (pixel fish behind the name) ====== */
+  .hero > .tank { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(227,23,62,.03) 0%, rgba(110,0,30,.26) 100%); }
+  .hero > .tank::before { content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(105deg, transparent 0 52px, rgba(255,120,140,.035) 52px 78px, transparent 78px 150px);
+    -webkit-mask-image: linear-gradient(180deg, #000, transparent 80%); mask-image: linear-gradient(180deg, #000, transparent 80%); }
+  .hero > .tank::after { content: ""; position: absolute; top: -10%; bottom: -10%; left: 12%; width: 30px; transform: rotate(16deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.05), transparent); }
+  .tank canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .hero > .feed { position: absolute; right: 16px; bottom: 14px; z-index: 1; font-size: 11px; color: #6b6b76; pointer-events: none; transition: opacity .6s; }
+  .hero.fed > .feed { opacity: 0; }
+  body .hero .bio { text-shadow: 0 1px 6px #000; }
   /* ====== SWARM REBUILD ====== */
   #swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 140; pointer-events: none; display: none; }   /* above #enter (100), below #trail (150) */
   #swarm.on { display: block; }
@@ -1068,6 +1081,8 @@
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner br"></span><span class="corner bl"></span>
   <div class="card">
     <header class="tile hero rv" style="--d:.2s">
+      <div class="tank" aria-hidden="true"><canvas id="tank"></canvas></div>
+      <span class="feed" aria-hidden="true">click to feed</span>
       <div class="hero-mid">
         <h1>fim<span class="cursor"></span></h1>
         <div class="bio">hi everyone my g</div>
@@ -2358,5 +2373,150 @@
     draw(0); wake();
   })();
 </script>
+
+<script>
+  /* ====== hero aquarium ====== */
+  (() => {
+    const tile = document.querySelector(".hero"), cv = document.getElementById("tank");
+    if (!tile || !cv) return;
+    const g = cv.getContext("2d"), S = 3, R = (a, b) => a + Math.random() * (b - a);
+    // body, belly, fins
+    const PAL = [["#e3173e", "#ff6b7f", "#7a0019"], ["#ff8a9c", "#ffd0d6", "#c2183a"], ["#ffb020", "#ffe08a", "#a15d00"], ["#8a8a96", "#d4d4dc", "#4a4a54"]];
+    let W = 0, H = 0, fish = [], food = [], bub = [], weeds = [], speck = [], raf = 0, last = 0, seen = true, mx = -999, my = -999, fed = false;
+    const SAND = 4;
+    const still = () => document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // a fish is drawn from an ellipse body + a wedge tail; two frames so the tail wags
+    function sprite(len, h, pal, wag) {
+      const tl = Math.max(2, Math.round(len * .3)), wd = tl + len, cy = (h - 1) / 2, rx = len / 2, ry = h / 2, cx = tl + len / 2 - .5, frames = [];
+      for (let f = 0; f < 2; f++) {
+        const by = {}, put = (c, x, y) => (by[c] || (by[c] = [])).push(x, y);
+        for (let y = -wag - 1; y <= h + wag; y++) for (let x = 0; x < wd; x++) {
+          if (x >= tl) {
+            const dx = (x - cx) / rx, dy = (y - cy) / ry;
+            if (dx * dx + dy * dy <= 1) put(h > 3 && y > cy + ry * .3 ? pal[1] : pal[0], x, y);
+          } else {
+            const k = 1 - x / tl, half = .6 + k * h * .5, sh = (f ? 1 : -1) * Math.round(k * wag);
+            if (Math.abs(y - cy - sh) <= half) put(pal[2], x, y);
+          }
+        }
+        if (h >= 5) { const m = Math.round(tl + len * .45); put(pal[2], m - 1, -1); put(pal[2], m, -1); put(pal[2], m + 1, -1); }
+        put("#ffffff", Math.round(tl + len * .8), Math.round(cy - ry * .25));
+        frames.push(by);
+      }
+      return { frames, wd, h };
+    }
+    function mk() {
+      const r = Math.random(), z = r < .4 ? 0 : r < .85 ? 1 : 2;
+      const len = Math.round(z === 0 ? R(7, 9) : z === 1 ? R(11, 14) : R(16, 20)), h = [4, 6, 8][z];
+      const sp = sprite(len, h, PAL[(Math.random() * (z === 0 ? 4 : 3)) | 0], z === 2 ? 2 : 1);
+      const dir = Math.random() < .5 ? -1 : 1, speed = [R(7, 11), R(12, 18), R(16, 24)][z], y = R(6, Math.max(7, H - SAND - h - 4));
+      return { sp, z, a: [.4, .64, .86][z], speed, x: R(0, Math.max(1, W - sp.wd)), y, by: y, amp: R(2, 7), fr: R(.2, .6), ph: R(0, 6.28), vx: dir * speed, vy: 0, dir, face: dir, t: R(0, 100) };
+    }
+    function size() {
+      const w = cv.offsetWidth, h = cv.offsetHeight; if (!w || !h) return;
+      W = Math.ceil(w / S); H = Math.ceil(h / S); cv.width = W; cv.height = H;
+      if (!fish.length) { fish = Array.from({ length: Math.max(6, Math.min(12, Math.round(W / 20))) }, mk).sort((a, b) => a.z - b.z); }
+      else fish.forEach(f => { f.x = Math.min(f.x, W - f.sp.wd); f.y = Math.min(f.y, H - SAND - f.sp.h - 2); f.by = Math.min(f.by, H - SAND - f.sp.h - 4); });
+      weeds = Array.from({ length: Math.max(4, Math.round(W / 32)) }, (_, i) => ({ x: Math.round(R(2, W - 4)), h: Math.round(R(10, Math.min(30, H * .35))), p: R(0, 6.28), c: ["#4a0814", "#6a0c20", "#7a0019"][i % 3] }));
+      speck = Array.from({ length: Math.round(W / 4) }, () => ({ x: (Math.random() * W) | 0, y: H - SAND + 1 + ((Math.random() * (SAND - 1)) | 0), c: Math.random() < .5 ? "#3a1a22" : "#190c10" }));
+      if (!bub.length) bub = Array.from({ length: 12 }, () => ({ x: R(0, W), y: R(0, H), v: R(5, 13), p: R(0, 6.28), big: Math.random() < .25 }));
+      draw();
+    }
+    function step(dt) {
+      for (const f of fish) {
+        f.t += dt;
+        const w = f.sp.wd, h = f.sp.h, nose = f.face > 0 ? f.x + w : f.x, cyf = f.y + h / 2;
+        let fd = null, best = 1e9;
+        for (const o of food) { const d = Math.abs(o.x - nose) + Math.abs(o.y - cyf); if (d < best) { best = d; fd = o; } }
+        let tvx, tvy;
+        if (fd && best < 110) {
+          tvx = Math.sign(fd.x - nose) * f.speed * 1.7 * Math.min(1, Math.abs(fd.x - nose) / 6);
+          tvy = (fd.y - cyf) * 1.6;
+        } else {
+          if (f.x < -3) { f.dir = 1; f.by = R(8, H - SAND - h - 8); }
+          else if (f.x + w > W + 3) { f.dir = -1; f.by = R(8, H - SAND - h - 8); }
+          else if (Math.random() < dt * .03) f.dir *= -1;
+          tvx = f.dir * f.speed; tvy = (f.by + Math.sin(f.t * f.fr + f.ph) * f.amp - f.y) * 1.2;
+        }
+        const dx = f.x + w / 2 - mx, dy = cyf - my, d2 = dx * dx + dy * dy;         // pointer is a hand in the water: fish keep clear
+        if (d2 < 576) { const d = Math.sqrt(d2) || 1, k = 1 - d / 24; tvx += dx / d * 40 * k; tvy += dy / d * 40 * k; }
+        const e = Math.min(1, 2.2 * dt);
+        f.vx += (tvx - f.vx) * e; f.vy += (tvy - f.vy) * e;
+        f.x += f.vx * dt; f.y = Math.max(3, Math.min(H - SAND - h - 2, f.y + f.vy * dt));
+        if (Math.abs(f.vx) > 3) f.face = f.vx > 0 ? 1 : -1;
+        const n2 = f.face > 0 ? f.x + w : f.x;
+        for (let i = food.length - 1; i >= 0; i--) {
+          const o = food[i];
+          if (Math.abs(o.x - n2) < 3 && Math.abs(o.y - (f.y + h / 2)) < h / 2 + 2) {      // eaten
+            food.splice(i, 1);
+            for (let b = 0; b < 3; b++) bub.push({ x: n2 + R(-1, 1), y: f.y + h / 2, v: R(8, 16), p: R(0, 6.28), big: false, tmp: true });
+            break;
+          }
+        }
+      }
+      for (let i = food.length - 1; i >= 0; i--) {
+        const o = food[i];
+        if (o.y < H - SAND - 1) o.y += o.vy * dt; else if ((o.life += dt) > 9) food.splice(i, 1);
+      }
+      for (let i = bub.length - 1; i >= 0; i--) {
+        const b = bub[i]; b.y -= b.v * dt;
+        if (b.y < -2) { if (b.tmp) bub.splice(i, 1); else { b.y = H + 1; b.x = R(0, W); } }
+      }
+    }
+    function draw() {
+      if (!W) return;
+      const t = performance.now() / 1000;
+      g.clearRect(0, 0, W, H);
+      for (const w of weeds) {
+        g.fillStyle = w.c;
+        for (let i = 0; i < w.h; i++) g.fillRect(w.x + Math.round(Math.sin(t * 1.1 + i * .18 + w.p) * (i / w.h) * 2.2), H - SAND - i, 2, 1);
+      }
+      for (const f of fish) {
+        const fr = f.sp.frames[((f.t * (5 + Math.abs(f.vx) * .35)) | 0) & 1], X = Math.round(f.x), Y = Math.round(f.y);
+        g.globalAlpha = f.a;
+        for (const c in fr) {
+          g.fillStyle = c; const p = fr[c];
+          for (let i = 0; i < p.length; i += 2) g.fillRect(f.face > 0 ? X + p[i] : X + f.sp.wd - 1 - p[i], Y + p[i + 1], 1, 1);
+        }
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = "#241016"; g.fillRect(0, H - SAND, W, SAND);
+      g.fillStyle = "#33191f"; g.fillRect(0, H - SAND, W, 1);
+      for (const s of speck) { g.fillStyle = s.c; g.fillRect(s.x, s.y, 1, 1); }
+      g.fillStyle = "#e0b585"; for (const o of food) g.fillRect(Math.round(o.x), Math.round(o.y), 1, 1);
+      g.fillStyle = "rgba(210,220,240,.5)";
+      for (const b of bub) { const x = Math.round(b.x + Math.sin(t * 2 + b.p) * 1.2), y = Math.round(b.y); g.fillRect(x, y, b.big ? 2 : 1, b.big ? 2 : 1); }
+    }
+    function tick(now) {
+      raf = 0;
+      if (!seen || document.hidden || still()) return;
+      if (now - last < 30) { raf = requestAnimationFrame(tick); return; }              // ~30 fps is plenty for pixel fish
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      step(dt); draw(); raf = requestAnimationFrame(tick);
+    }
+    const wake = () => { if (!raf && seen && !document.hidden && !still()) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+
+    tile.addEventListener("pointerdown", e => {
+      if (still() || e.target.closest(".fl, a, button")) return;                       // letters flip, everything else feeds the fish
+      const r = tile.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+      for (let i = 0; i < 3; i++) food.push({ x: x + R(-4, 4), y: R(0, 3), vy: R(9, 13), life: 0 });
+      if (food.length > 30) food.splice(0, food.length - 30);
+      if (!fed) { fed = true; tile.classList.add("fed"); }
+    });
+    tile.addEventListener("pointermove", e => {
+      if (e.pointerType === "touch") return;
+      const r = tile.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width * W; my = (e.clientY - r.top) / r.height * H;
+    }, { passive: true });
+    tile.addEventListener("pointerleave", () => { mx = my = -999; });
+    if ("ResizeObserver" in window) new ResizeObserver(size).observe(cv); else addEventListener("resize", size);
+    if ("IntersectionObserver" in window) new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; wake(); }).observe(tile);
+    document.addEventListener("visibilitychange", wake);
+    addEventListener("litechange", () => { draw(); wake(); });
+    document.getElementById("lite-toggle").addEventListener("click", () => setTimeout(() => { draw(); wake(); }, 0));
+    size(); wake();
+  })();
+</script>
+
 </body>
 </html>
