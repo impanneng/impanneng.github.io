@@ -790,6 +790,174 @@
     body .bootlog span, body.in .bootlog span { width: 26ch; animation: none; } .tile, .link::before, .link svg { transition: none; }
   }
 
+
+  /* ====== Listening: record peeking out of a sleeve (replaces glow + equalizer box) ====== */
+  .music { --s: 84px; }
+  .music .deck { position: relative; flex: none; width: calc(var(--s) + 32px); height: var(--s); }
+  .music .disc { position: absolute; top: 2px; left: 22px; width: calc(var(--s) - 4px); height: calc(var(--s) - 4px); border-radius: 50%;
+    background: repeating-radial-gradient(circle at 50% 50%, #101012 0 1px, #1a1a1e 1px 2px); border: 1px solid #000;
+    display: grid; place-items: center; transition: transform .7s cubic-bezier(.3,1.25,.5,1); }
+  .music .disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 30deg, transparent 0 16%, rgba(255,255,255,.08) 24%, transparent 32% 66%, rgba(255,255,255,.07) 74%, transparent 82%); }
+  .music .lbl { width: 36%; height: 36%; border-radius: 50%; background: radial-gradient(circle, #060607 0 2px, transparent 2.5px), conic-gradient(var(--accent) 0 50%, #a50f2d 0 100%);
+    animation: spinRec 2.4s linear infinite; animation-play-state: running; }
+  @keyframes spinRec { to { transform: rotate(360deg); } }
+  .music .player.paused .lbl { animation-play-state: paused; }
+  .music .player:not(.paused) .disc { transform: translateX(14px); }
+  .music .player.beat .disc { translate: calc(var(--b, 0) * 3px) 0; will-change: translate; }
+
+  .music .thumb.sleeve { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: 2px; background: #15151a; border: 1px solid #2a2a31;
+    box-shadow: none; transform: rotate(-1.5deg); scale: 1; transition: transform .4s; }
+  .music .player:hover .thumb.sleeve { transform: rotate(-1.5deg); }
+  .music .player:not(.paused) .thumb.sleeve, .music .player.beat .thumb.sleeve { border-color: #2a2a31; box-shadow: none; scale: 1; }
+  .sleeve .sl-txt { font-family: "Silkscreen", monospace; font-size: 11px; line-height: 1.15; color: #6b6b76; align-self: end; justify-self: start; padding: 0 0 8px 8px; }
+  .sleeve::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 6px; background: var(--accent); opacity: .85; }
+  .sleeve #m-art:not([hidden]) ~ .sl-txt, .sleeve:has(#m-art:not([hidden]))::before { display: none; }
+
+  .music .player::after { display: none; }
+  .music .player.beat::before { display: none; }
+  .music .info .t1 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+  .music .info .t2 { font-size: 12.5px; letter-spacing: .01em; color: #8a8a96; margin-top: 3px; }
+  .music .trow { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .music .ps { font-size: 9px; color: var(--accent); width: 1.4em; }
+  .music .ps::before { content: "\25B6"; }
+  .music .player:not(.paused) .ps::before { content: "\275A\275A"; }
+  .music .player.sp .ps::before { content: "\25B6"; }
+  .music .info .t3 { margin: 0; font-size: 11px; letter-spacing: 0; text-transform: none; color: #6b6b76; font-variant-numeric: tabular-nums; }
+  .music .bars { margin-left: auto; height: 12px; gap: 2px; }
+  .music .bars i { width: 3px; border-radius: 0; background: #8a8a96; }
+  .music .pbar { height: 1px; margin-top: 9px; overflow: visible; background: #2a2a31; border-radius: 0; }
+  .music .pbar i { position: relative; height: 1px; box-shadow: none; }
+  .music .pbar i::after { content: ""; position: absolute; right: -1px; top: -4px; width: 3px; height: 9px; background: var(--text); }
+  .music .player.beat .pbar i { box-shadow: none; }
+  @media (max-width: 600px) { .music { --s: 66px; } .music .deck { width: calc(var(--s) + 26px); } .music .disc { left: 16px; } .music .player:not(.paused) .disc { transform: translateX(10px); } }
+  @media (prefers-reduced-motion: reduce) { .music .lbl { animation: none; } .music .disc { transition: none; } }
+
+
+  /* ====== Plain pass: flat surfaces, sentence-case text, no glow / counters / fake HUD ====== */
+  .marq { display: none !important; }
+
+  body .tile { background: linear-gradient(155deg, rgba(34,12,19,.72), rgba(10,10,13,.84)); border: 1px solid rgba(227,23,62,.16); border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  body .tile:hover { transform: none; border-color: rgba(227,23,62,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+  .tile::after { display: none; }
+  .lite .tile { background: rgba(20,10,13,.94); }
+
+  .tile .label { font-family: "JetBrains Mono", monospace; font-size: 12px; letter-spacing: 0; text-transform: none; color: #8a8a96; margin-bottom: 14px; }
+  .tile .label::before { content: none; }
+  .tile .label a { letter-spacing: 0; font-size: 12px; opacity: 1; color: var(--accent); }
+  .tile .label a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .tile .label span.r { letter-spacing: 0; font-size: 12px; color: #5c5c66; opacity: 1; }
+
+  .tile .info .t1, .tile .info .t2 { letter-spacing: 0; }
+  .tile .info .t3 { letter-spacing: 0; text-transform: none; font-size: 12px; color: #6b6b76; }
+  .tile .thumb { border-radius: 6px; background: #0a0a0c; border-color: #26262e; }
+  .tile.dc .thumb, .tile.time .thumb { border-radius: 50%; }
+  .tile.time .thumb { box-shadow: none; }
+  .tile.time:hover .thumb { transform: none; }
+  .tile .box.discord { box-shadow: none; }
+  .dc .status-dot { animation: none; }
+  .act .thumb::after { display: none; }
+
+  /* hero: just the name */
+  .hero { min-height: 300px; justify-content: flex-end; }
+  body .hero h1 { animation: none; text-shadow: none; }
+  .hero .bio { font-size: 14px; letter-spacing: 0; color: #8a8a96; }
+  .hero .bio::before { content: none; }
+
+  /* top bar */
+  body .topbar .logo { letter-spacing: .08em; }
+  .hud-chips .chip.rb { font: inherit; font-size: 12px; letter-spacing: 0; padding: 4px 0; border: 0; border-radius: 0; background: none; color: #5c5c66; cursor: pointer; }
+  .hud-chips .chip.rb:hover, .hud-chips .chip.rb:focus-visible { color: var(--text); outline: none; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* links: a plain list */
+  .lnk .link { background: none; border: 0; border-bottom: 1px solid #1f1f26; border-radius: 0; padding: 14px 2px; min-height: 52px; font-size: 14px; letter-spacing: 0; }
+  .lnk .link:last-child { border-bottom: 0; }
+  .lnk .link::before { display: none; }
+  .lnk .link:hover { transform: none; box-shadow: none; background: none; color: var(--accent); }
+  .lnk .link:hover svg { transform: none; filter: none; }
+  .lnk .link .handle { letter-spacing: 0; font-size: 12px; color: #5c5c66; }
+
+  /* work */
+  .proj { border-radius: 8px; background: none; border-color: #1f1f26; }
+  .proj:hover, .proj:focus-visible { background: #121216; border-color: #3a3a44; }
+  .proj .pv { border-radius: 4px; }
+  .proj:hover .pv { box-shadow: none; border-color: rgba(255,255,255,.08); }
+  .proj .pv .run { border-radius: 0; letter-spacing: 0; font-size: 9px; background: var(--accent); }
+  .proj .t1 { letter-spacing: 0; font-size: 15px; font-weight: 600; }
+  .proj .t2 { letter-spacing: 0; font-size: 12px; }
+  .proj .tags { gap: 12px; }
+  .proj .tags span { padding: 0; border: 0; border-radius: 0; letter-spacing: 0; font-size: 11px; color: #6b6b76; }
+  .proj .tags span::before { content: "#"; color: #3a3a44; }
+  .proj .go { letter-spacing: 0; font-size: 14px; }
+  .proj.soon .pv { font-size: 18px; }
+
+  /* footer + credit */
+  .tile.foot { font-size: 12px; letter-spacing: 0; color: #5c5c66; }
+  .credit { font-size: 12px; letter-spacing: 0; }
+  .credit a:hover { text-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ====== Volume: fader + speaker button + number ====== */
+  .vol { display: flex; align-items: center; gap: 8px; margin-left: 12px; }
+  .vol[hidden] { display: none; }
+  .vol-ic { appearance: none; -webkit-appearance: none; display: grid; place-items: center; padding: 2px; border: 0; background: none; color: #8a8a96; cursor: pointer; line-height: 0; }
+  .vol-ic:hover { color: var(--text); }
+  .vol-ic:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .vol-ic svg { width: 16px; height: 16px; }
+  .vol-ic .w1, .vol-ic .w2, .vol-ic .x { opacity: 0; }
+  .vol[data-l="1"] .w1, .vol[data-l="2"] .w1, .vol[data-l="2"] .w2 { opacity: 1; }
+  .vol[data-l="0"] .x { opacity: 1; color: var(--accent); }
+  .vol .fader { position: relative; width: 104px; height: 22px; display: grid; align-items: center; }
+  .vol .fader::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 1px; height: 4px; pointer-events: none;
+    background: linear-gradient(90deg, #3a3a44 1px, transparent 1px) 0 0 / 10% 100% repeat-x; border-right: 1px solid #3a3a44; }
+  .vol .fader #vol { --p: .4; --fill: calc(var(--p) * (100% - 8px) + 4px); -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; padding: 0; background: transparent; cursor: pointer; position: relative; z-index: 1; }
+  .vol .fader #vol:focus { outline: none; }
+  .vol .fader #vol::-webkit-slider-runnable-track { height: 2px; border-radius: 0; background: linear-gradient(90deg, var(--accent) var(--fill), #2a2a31 var(--fill)); }
+  .vol .fader #vol::-moz-range-track { height: 2px; border-radius: 0; background: #2a2a31; }
+  .vol .fader #vol::-moz-range-progress { height: 2px; background: var(--accent); }
+  .vol .fader #vol::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 16px; margin-top: -7px; border: 0; border-radius: 1px;
+    background: linear-gradient(90deg, #d8d8de 0 3px, var(--accent) 3px 5px, #d8d8de 5px 8px); box-shadow: 0 1px 0 #000; }
+  .vol .fader #vol::-moz-range-thumb { width: 8px; height: 16px; border: 0; border-radius: 1px;
+    background: linear-gradient(90deg, #d8d8de 0 3px, var(--accent) 3px 5px, #d8d8de 5px 8px); box-shadow: 0 1px 0 #000; }
+  .vol .fader #vol:focus-visible::-webkit-slider-thumb { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .vol .fader #vol:focus-visible::-moz-range-thumb { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .vol.off .fader #vol::-webkit-slider-runnable-track { background: #2a2a31; }
+  .vol.off .fader #vol::-moz-range-progress { background: #2a2a31; }
+  .vol output { width: 3ch; text-align: right; font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; color: #6b6b76; }
+  @media (max-width: 480px) { .vol .fader { width: 84px; } .vol { margin-left: 8px; gap: 6px; } }
+
+
+  /* ====== little extras ====== */
+  /* tonearm drops onto the record when it plays */
+  .music .arm { position: absolute; right: 3px; top: -3px; width: 2px; height: calc(var(--s) * .46); background: #8a8a96; z-index: 3; pointer-events: none;
+    transform-origin: 50% 0; transform: rotate(-9deg); transition: transform .9s cubic-bezier(.45,0,.2,1) .1s; }
+  .music .arm::before { content: ""; position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #1b1b20; border: 1px solid #5c5c66; }
+  .music .arm::after { content: ""; position: absolute; left: -2px; bottom: -4px; width: 6px; height: 9px; background: var(--accent); }
+  .music .player:not(.paused) .arm { transform: rotate(19deg); transition-delay: .35s; }
+  @media (max-width: 600px) { .music .arm { right: 1px; } }
+
+  /* FIM letters */
+  header h1 .fl { cursor: pointer; transition: color .2s, translate .25s cubic-bezier(.3,1.6,.5,1); }
+  header h1 .fl:hover { color: var(--accent); translate: 0 -.1em; }
+  header h1 .fl.flip { animation: flipL .55s cubic-bezier(.3,1.3,.5,1); }
+  @keyframes flipL { 0% { rotate: 0deg; } 100% { rotate: 360deg; } }
+
+  /* links: a red line draws under the row, the handle slides over */
+  .lnk .link::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+  .lnk .link:hover::after, .lnk .link:focus-visible::after { transform: scaleX(1); }
+  .lnk .link .handle { transition: transform .3s, color .25s; }
+  .lnk .link:hover .handle { transform: translateX(-6px); color: var(--text); }
+
+  /* volume number lights up while dragging */
+  .vol:has(#vol:active) output { color: var(--accent); }
+  .vol .fader #vol:active::-webkit-slider-thumb { height: 18px; margin-top: -8px; }
+
+  @media (prefers-reduced-motion: reduce) { .music .arm { transition: none; } header h1 .fl.flip { animation: none; } .lnk .link::after { transition: none; } }
+
+
+  .sleeve img { position: absolute; inset: 0; }
+  .sleeve.has-cover::before, .sleeve.has-cover .sl-txt { display: none; }
+  .music .player.sp #m-cover { display: none; }
   /* ====== SWARM REBUILD ====== */
   #swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 140; pointer-events: none; display: none; }   /* above #enter (100), below #trail (150) */
   #swarm.on { display: block; }
@@ -889,12 +1057,10 @@
 <div class="bootline" aria-hidden="true"></div>
 <div class="bg-orbs" aria-hidden="true"></div>
 <div class="bg-grid" aria-hidden="true"></div>
-<div class="hud-v hud-l" aria-hidden="true">SYS // ONLINE // BKK UTC+7</div>
-<div class="hud-v hud-r" aria-hidden="true">HOVER TO PROBE // CLICK TO PLAY</div>
 
 <div class="topbar">
   <div class="logo fly t" style="--d:.1s">IMPANNENG.XYZ</div>
-  <div class="hud-chips fly t" style="--d:.2s"><span><i class="pulse"></i>SYS ONLINE</span><span>BKK UTC+7</span><button type="button" class="chip rb" id="rebuild" title="Replay the swarm rebuild">&#8635; REBUILD</button></div>
+  <div class="hud-chips fly t" style="--d:.2s"><button type="button" class="chip rb" id="rebuild" title="Replay the intro">replay intro</button></div>
 </div>
 
 <div class="frame">
@@ -902,17 +1068,9 @@
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner br"></span><span class="corner bl"></span>
   <div class="card">
     <header class="tile hero rv" style="--d:.2s">
-      <div class="orbit" aria-hidden="true"></div>
-      <div class="hero-top"><span class="idx">00 / PROFILE</span><span class="chip hot">&#9679; LIVE</span><span class="chip">v2.0</span></div>
       <div class="hero-mid">
         <h1>fim<span class="cursor"></span></h1>
         <div class="bio">hi everyone my g</div>
-      </div>
-      <div class="bootlog" aria-hidden="true">
-        <span style="--n:0">&gt; sys.boot ........ ok</span>
-        <span style="--n:1">&gt; presence.sync ... live</span>
-        <span style="--n:2">&gt; audio.engine .... standby</span>
-        <span style="--n:3">&gt; render.depth .... 3 layers</span>
       </div>
       <div class="marq" aria-hidden="true"><div></div></div>
     </header>
@@ -930,13 +1088,21 @@
     </div>
 
     <div class="tile music rv" style="--d:.5s">
-      <div class="label">Listening <a id="m-link" href="#" target="_blank" rel="noopener" hidden>spotify →</a><input type="range" id="vol" min="0" max="1" step="0.01" value="0.4" aria-label="Volume"></div>
+      <div class="label">Listening <a id="m-link" href="#" target="_blank" rel="noopener" hidden>spotify</a><div class="vol" id="volbox" data-l="1">
+        <button type="button" class="vol-ic" id="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none"/><path class="w1" d="M10.2 6.2a2.8 2.8 0 0 1 0 3.6"/><path class="w2" d="M12 4.4a5.3 5.3 0 0 1 0 7.2"/><path class="x" d="M10.5 6l3.5 4M14 6l-3.5 4"/></svg></button>
+        <div class="fader"><input type="range" id="vol" min="0" max="1" step="0.01" value="0.4" aria-label="Volume"></div>
+        <output id="vol-n" for="vol">40</output>
+      </div></div>
       <div class="box player paused" id="player" role="button" tabindex="0" aria-label="Play or pause music">
-        <div class="thumb"><img id="m-art" alt="" hidden><div class="bars"><i></i><i></i><i></i><i></i></div></div>
+        <div class="deck">
+          <div class="disc"><span class="lbl"></span></div>
+          <div class="thumb sleeve"><img id="m-cover" alt="" hidden><img id="m-art" alt="" hidden><span class="sl-txt">side<br>a</span></div>
+          <span class="arm" aria-hidden="true"></span>
+        </div>
         <div class="info">
           <div class="t1" id="m-title"></div>
           <div class="t2" id="m-artist"></div>
-          <div class="t3" id="m-time">paused</div>
+          <div class="trow"><span class="ps" aria-hidden="true"></span><div class="t3" id="m-time">paused</div><div class="bars"><i></i><i></i><i></i><i></i></div></div>
           <div class="pbar"><i id="m-prog"></i></div>
         </div>
       </div>
@@ -944,7 +1110,7 @@
     </div>
 
     <div class="tile dc rv" style="--d:.62s">
-      <div class="label">Discord <a href="#" id="dc-link" target="_blank">discord &rarr;</a></div>
+      <div class="label">Discord <a href="#" id="dc-link" target="_blank">profile</a></div>
       <div class="box discord" id="dc-box">
         <div class="thumb" id="dc-avatar"><span class="avatar-ph">F</span><span class="status-dot" id="dc-dot"></span></div>
         <div class="info">
@@ -972,26 +1138,26 @@
       <div class="links">
           <a class="link rvs" style="--d:1.17s" href="https://www.instagram.com/impanneng" target="_blank">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
-            instagram <span class="handle">@impanneng</span><span class="arrow">→</span>
+            instagram <span class="handle">@impanneng</span>
           </a>
           <a class="link rvs" style="--d:1.27s" href="https://github.com/impanneng" target="_blank">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg>
-            github <span class="handle">/impanneng</span><span class="arrow">→</span>
+            github <span class="handle">/impanneng</span>
           </a>
           <a class="link rvs" style="--d:1.37s" href="https://youtube.com/@reflexxnxx" target="_blank">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.5 12z"/></svg>
-            youtube <span class="handle">@reflexxnxx</span><span class="arrow">→</span>
+            youtube <span class="handle">@reflexxnxx</span>
           </a>
       </div>
     </div>
 
     <section class="tile work rv" style="--d:1.0s" aria-label="My work">
-      <div class="label">My Work <span class="r">click to open</span></div>
+      <div class="label">My work <span class="r">click to open</span></div>
       <div class="work-list">
         <a class="proj" id="proj-earth" href="earth.html" target="_blank" rel="noopener">
-          <span class="pv"><canvas id="pv-earth" aria-hidden="true"></canvas><span class="run">&#9654; RUN</span></span>
+          <span class="pv"><canvas id="pv-earth" aria-hidden="true"></canvas><span class="run">&#9654; run</span></span>
           <span class="meta">
-            <span class="t1">ASCII EARTH 3D</span>
+            <span class="t1">ascii earth 3d</span>
             <span class="t2">a 3D earth drawn in text &middot; live source view</span>
             <span class="tags"><span>javascript</span><span>canvas</span><span>3d</span></span>
           </span>
@@ -999,15 +1165,15 @@
         </a>
         <div class="proj soon" aria-hidden="true">
           <span class="pv">+</span>
-          <span class="meta"><span class="t1">NEXT PROJECT</span><span class="t2">coming soon</span></span>
+          <span class="meta"><span class="t1">next project</span><span class="t2">coming soon</span></span>
         </div>
       </div>
     </section>
 
     <footer class="tile foot rv" style="--d:1.2s">
-      <span>IMPANNENG.XYZ</span>
-      <span id="uptime">UP 00:00:00</span>
-      <span class="live">LIVE</span>
+      <span>impanneng.xyz</span>
+      <span id="uptime">up 00:00:00</span>
+      <span class="live">&copy; 2026</span>
     </footer>
   </div>
 </div>
@@ -1024,7 +1190,7 @@
     bio: "hi everyone my g",
     discordId: "1440347042605039790",
     timezone: "Asia/Bangkok",
-    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert" },
+    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert", cover: "Liluzi.GIF" },   // cover: image next to index.html (leave "" for the plain sleeve)
     bassSync: 0,   // seconds: raise if the visuals feel late, lower if they feel early
   };
   const DISCORD_ID = CONFIG.discordId;
@@ -1205,7 +1371,7 @@
     }
 
     const up = Math.floor((Date.now() - start) / 1000);
-    document.getElementById("uptime").textContent = "UP " + fmt(up);
+    document.getElementById("uptime").textContent = "up " + fmt(up);
     if (!actStart) document.getElementById("act-elapsed").textContent = fmt(up) + " elapsed";
     else document.getElementById("act-elapsed").textContent = fmt(Math.floor((Date.now()-actStart)/1000)) + " elapsed";
   }
@@ -1291,6 +1457,13 @@
   if (!CONFIG.music.src) $("m-time").textContent = "no track set";
 
   const player = $("player");
+  (() => {   // sleeve artwork for the local mp3 (Spotify tracks bring their own art)
+    const c = $("m-cover"), sl = c.parentElement;
+    if (!CONFIG.music.cover) { c.remove(); return; }
+    c.onload = () => { c.hidden = false; sl.classList.add("has-cover"); };
+    c.onerror = () => { c.hidden = true; sl.classList.remove("has-cover"); };
+    c.src = CONFIG.music.cover;
+  })();
   // Spotify track from Discord activity (via Lanyard); null = fall back to the local mp3
   let sp = null;
   function updateSp() {
@@ -1318,7 +1491,7 @@
     if (!t) embedOpen = false;
     player.classList.toggle("sp", !!t);
     $("m-link").hidden = !t;
-    $("vol").hidden = !!t;
+    $("volbox").hidden = !!t;
     $("m-art").hidden = !t;
     if (t) {
       $("m-title").textContent = $("m-title").title = t.song;
@@ -1356,7 +1529,51 @@
     $("m-prog").style.width = d ? (audio.currentTime / d * 100) + "%" : "0";
     if (!audio.paused) $("m-time").textContent = mmss(audio.currentTime) + (d ? " / " + mmss(d) : "");
   });
-  $("vol").addEventListener("input", e => audio.volume = e.target.value);
+  // volume: fader + mute button + readout (wheel over it nudges by 5)
+  const volBox = $("volbox"), volIn = $("vol"), volN = $("vol-n"), muteBtn = $("mute");
+  let lastVol = +volIn.value || .4;
+  function paintVol() {
+    const off = audio.muted || audio.volume === 0;
+    volIn.style.setProperty("--p", volIn.value);
+    volBox.dataset.l = off ? 0 : audio.volume < .5 ? 1 : 2;
+    volBox.classList.toggle("off", off);
+    volN.textContent = off ? "off" : Math.round(audio.volume * 100);
+    muteBtn.setAttribute("aria-pressed", String(audio.muted));
+    muteBtn.setAttribute("aria-label", audio.muted ? "Unmute" : "Mute");
+  }
+  function setVol(v, user) {
+    v = Math.min(1, Math.max(0, Math.round(v * 100) / 100));
+    volIn.value = v; audio.volume = v;
+    if (v > 0) { lastVol = v; if (user) audio.muted = false; }
+    paintVol();
+  }
+  volIn.addEventListener("input", e => setVol(+e.target.value, true));
+  muteBtn.addEventListener("click", () => { if (audio.volume === 0) setVol(lastVol, true); else { audio.muted = !audio.muted; paintVol(); } });
+  volBox.addEventListener("wheel", e => { e.preventDefault(); setVol(audio.volume + (e.deltaY < 0 ? .05 : -.05), true); }, { passive: false });
+  paintVol();
+
+  // space = play / pause (when nothing else has focus); the tab title shows what is playing
+  function paintTitle() { document.title = audio.paused ? CONFIG.name : "\u266A " + $("m-title").textContent + " \u00B7 " + CONFIG.name; }
+  audio.addEventListener("play", paintTitle); audio.addEventListener("pause", paintTitle);
+  addEventListener("keydown", e => {
+    if (e.code !== "Space" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.getElementById("enter")) return;                       // intro screen is still up
+    const t = e.target; if (t && t.closest && t.closest("input, button, a, select, textarea, [role=button]")) return;
+    e.preventDefault(); toggle();
+  });
+  // rub the record: moving over it while it plays speeds the spin up for a moment
+  (() => {
+    const lbl = document.querySelector(".music .lbl"), disc = document.querySelector(".music .disc"); let tm = 0;
+    disc.addEventListener("pointermove", () => {
+      const a = lbl.getAnimations()[0]; if (!a || player.classList.contains("paused")) return;
+      a.updatePlaybackRate(4); clearTimeout(tm); tm = setTimeout(() => a.updatePlaybackRate(1), 450);
+    }, { passive: true });
+  })();
+  // FIM letters: click one and it does a flip
+  document.querySelector("header h1").addEventListener("click", e => {
+    const l = e.target.closest(".fl"); if (!l || l.classList.contains("flip")) return;
+    l.classList.add("flip"); l.addEventListener("animationend", ev => { if (ev.animationName === "flipL") l.classList.remove("flip"); }, { once: false });
+  });
 
   // ====== Tap effect: energy sparks and prism shards ======
   // The canvas only exists on screen (and in memory) while a burst is alive; each frame only clears the area that was drawn.
