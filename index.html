@@ -3717,7 +3717,7 @@
   spk.addEventListener("click", () => { setSpeak(!speakOn); userMuted = !speakOn; });
   btn.addEventListener("click", () => { if (!isOpen) { stopListen(); stopSpeak(); } });                          // ปิดช่องแชท = หยุดฟัง/หยุดพูด
   document.addEventListener("keydown", e => { if (e.key === "Escape") { stopListen(); stopSpeak(); } });
-  setSpeak(false);
+  setSpeak(!!synth && !!window.SpeechSynthesisUtterance);        // เปิดเสียงตอบเป็นค่าเริ่มต้น (กด 🔊 เพื่อปิด)
 
   /* ---------- เริ่มทำงาน ---------- */
   function start() {
