@@ -4101,6 +4101,7 @@
   function startListen() {
     if (!SR || busy || listening) return;
     clearTimeout(nextT); stopSpeak(); hideBubble();
+    if (rec) { try { rec.onstart = rec.onresult = rec.onerror = rec.onend = null; rec.abort(); } catch (e) {} rec = null; }   // ทิ้งเซสชันเก่า กัน iOS ค้างไมค์
     rec = new SR(); rec.lang = recLang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     let finalText = "", fatal = false;
     rec.onstart = () => { listening = true; paintMic(); input.placeholder = "กำลังฟัง... พูดได้เลย"; setState("listening"); };
@@ -4135,9 +4136,10 @@
     try { rec.start(); } catch (e) { convo = false; paintMic(); }
   }
   function startConvo() {
-    if (!SR || busy) return; convo = true; idleRounds = 0; unlock();
+    if (!SR || busy) return; convo = true; idleRounds = 0; unlockOnce();
     const pl = $("player"); if (pl && !pl.classList.contains("paused")) { pl.click(); pausedByVoice = true; }   // หยุดเพลงระหว่างคุย
-    paintMic(); startListen();
+    paintMic(); clearTimeout(nextT);
+    nextT = setTimeout(() => { if (convo && !listening) startListen(); }, 450);          // รอให้ iOS ปล่อยไมค์/สลับโหมดเสียงก่อนเริ่มฟัง
   }
   function endConvo() {
     convo = false; clearTimeout(nextT); stopListen(); stopSpeak(); paintMic();
