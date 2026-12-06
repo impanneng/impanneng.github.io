@@ -4083,7 +4083,8 @@
       const shown = clean(full);
       if (!shown && !/\[\[/.test(full)) throw new Error("ไม่มีคำตอบ");
       const out = shown || "จัดให้แล้ว";
-      history.push({ role: "model", text: out }); logMsg("user", text); logMsg("model", out);
+      // ประวัติที่ส่งให้ AI ต้องเก็บคำสั่ง [[...]] ไว้ด้วย ไม่งั้น AI จะเห็นว่าคำตอบก่อนหน้าไม่มีคำสั่ง แล้วเลียนแบบจนไม่ใส่คำสั่งอีก
+      history.push({ role: "model", text: (shown ? fixText(full).replace(NAME_FIX, "impanneng").trim() : full.trim()) || out }); logMsg("user", text); logMsg("model", out);
       if (history.length > 40) history.splice(0, history.length - 40);
       busy = false; setHappy();
       streamBubble(out);
