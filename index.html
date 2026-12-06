@@ -1707,9 +1707,21 @@
     c.onload = () => { c.hidden = false; sl.classList.add("has-cover"); };
     c.onerror = () => { c.hidden = true; sl.classList.remove("has-cover"); };
     if (!url) { c.hidden = true; c.removeAttribute("src"); sl.classList.remove("has-cover"); return; }
+    if (c.getAttribute("src") !== url) { c.hidden = true; sl.classList.remove("has-cover"); }   // อย่าโชว์ปกเก่าค้างระหว่างรอปกใหม่
     c.src = url;
   }
+  // โหลดปกล่วงหน้า (และ decode ให้เสร็จ) เพื่อให้ตอนเปลี่ยนเพลงปกขึ้นทันที ไม่ต้องรอโหลดไฟล์ใหญ่ เช่น GIF
+  const coverMem = new Map();
+  function preloadCover(url) {
+    if (!url) return Promise.resolve();
+    if (!coverMem.has(url)) {
+      const im = new Image(); im.src = url;
+      coverMem.set(url, (im.decode ? im.decode() : new Promise(r => { im.onload = im.onerror = r; })).catch(() => {}));
+    }
+    return coverMem.get(url);
+  }
   setCover(CONFIG.music.cover);
+  setTimeout(() => CONFIG.tracks.forEach(t => preloadCover(t.cover)), 1200);
   // Spotify track from Discord activity (via Lanyard); null = fall back to the local mp3
   let sp = null;
   function updateSp() {
@@ -2013,9 +2025,11 @@
   async function trkSwap(t) {
     const mus = player.closest(".music"), vol = +volIn.value, quick = trkReduced.matches;
     try {
+      const coverReady = preloadCover(t.cover);                   // เริ่มโหลดปกใหม่พร้อมกับตอนเฟดเสียง
       if (!quick) { mus.classList.add("trk-out"); await trkFade(0, 280); }
       audio.pause();                                              // เข็มยกขึ้น แผ่นหดเข้าซอง
       if (!quick) await trkSleep(320);
+      await Promise.race([coverReady, trkSleep(1500)]);           // รอปกพร้อมก่อนสลับ (ไม่เกิน 1.5 วินาที)
       CONFIG.music = t; audio.src = t.src;                        // audio.loop ยังเป็น true เหมือนเดิม
       trkScramble($("m-title"), t.title, 520);
       $("m-artist").textContent = t.artist || "";
