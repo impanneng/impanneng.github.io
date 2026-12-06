@@ -3455,7 +3455,7 @@
     if (!CONFIG.WORKER_URL) { const t = await mockReply(history[history.length - 1].text, signal); onText(t); return t; }
     const r = await fetch(CONFIG.WORKER_URL, {
       method: "POST", headers: { "Content-Type": "application/json" }, signal,
-      body: JSON.stringify({ messages: history.slice(-CONFIG.HISTORY_TURNS * 2), context: pageContext() }),
+      body: JSON.stringify({ messages: history.slice(-CONFIG.HISTORY_TURNS * 2), context: pageContext(), voice: !!speakOn }),
     });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || "HTTP " + r.status); }
     const reader = r.body.getReader(), dec = new TextDecoder(); let full = "";
@@ -3537,6 +3537,7 @@
 
   /* ---------- Pill Input ---------- */
   function openPill(on) {
+    if (!on) endConvo();
     isOpen = on; pill.classList.toggle("open", on); btn.setAttribute("aria-expanded", on);
     clearTimeout(idleTimer);
     if (on) { setState(busy ? "thinking" : "listening"); setTimeout(() => input.focus({ preventScroll: true }), 60); }
@@ -3592,7 +3593,7 @@
       hideTimer = setTimeout(hideBubble, Math.min(14000, Math.max(5000, out.length * 80)));
       speak(out);
     } catch (err) {
-      busy = false; root.dataset.talk = "0";
+      busy = false; root.dataset.talk = "0"; endConvo();
       if (history.length && history[history.length - 1].role === "user") history.pop();
       setState(isOpen ? "listening" : "idle");
       const stopped = err.name === "AbortError" && !timedOut;
@@ -3651,14 +3652,21 @@
   input.addEventListener("compositionend", () => { composing = false; });
   input.addEventListener("keydown", e => { if (e.key === "Enter" && (e.isComposing || composing || e.keyCode === 229)) e.preventDefault(); });
 
-  /* ---------- แชทด้วยเสียง: พูดใส่ไมค์ (Web Speech API) + ให้โมจิอ่านคำตอบออกเสียง ---------- */
+  /* ---------- แชทด้วยเสียงแบบโต้ตอบต่อเนื่อง (Web Speech API) ----------
+     กด 🎤 หนึ่งครั้ง = เริ่มคุย: ฟัง -> ส่งให้ AI -> โมจิตอบเป็นเสียง -> ฟังต่อเอง วนไปเรื่อยๆ
+     หยุดเมื่อ: กด 🎤 อีกครั้ง / ปิดช่องแชท / เงียบเกิน 2 รอบติด / ไมค์หรือเน็ตมีปัญหา */
   const mic = root.querySelector(".pet-mic"), spk = root.querySelector(".pet-spk");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
-  const VOICE_LANG = "th-TH", PLACEHOLDER = input.placeholder;
-  let rec = null, listening = false, speakOn = false, userMuted = false, thVoice = null;
+  const VOICE_LANG = "th-TH", PLACEHOLDER = input.placeholder, MAX_IDLE = 2;
+  let rec = null, listening = false, convo = false, idleRounds = 0, speakOn = false, userMuted = false, thVoice = null, nextT = 0;
   if (!SR) mic.hidden = true;
   if (!synth || !window.SpeechSynthesisUtterance) spk.hidden = true;
 
+  function paintMic() {
+    mic.classList.toggle("rec", listening); mic.classList.toggle("on", convo && !listening);
+    const label = convo ? "หยุดคุยด้วยเสียง" : "คุยด้วยเสียง";
+    mic.setAttribute("aria-label", label); mic.setAttribute("aria-pressed", convo); mic.title = label;
+  }
   function setSpeak(on) {
     speakOn = on; spk.classList.toggle("on", on); spk.textContent = on ? "🔊" : "🔇";
     spk.setAttribute("aria-pressed", on); spk.setAttribute("aria-label", on ? "ปิดเสียงตอบ" : "เปิดเสียงตอบ");
@@ -3667,17 +3675,31 @@
   function pickVoice() { if (synth) thVoice = synth.getVoices().find(v => /^th/i.test(v.lang)) || null; }
   if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
 
+  // iOS/Safari ยอมให้อ่านออกเสียงหลังจากมีการอ่านครั้งแรกที่เกิดจากการแตะเท่านั้น -> "ปลดล็อก" ด้วยเสียงว่างตอนแตะครั้งแรก
+  let unlocked = false;
+  const unlock = () => {
+    if (unlocked || !synth || !window.SpeechSynthesisUtterance) return; unlocked = true;
+    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch (e) {}
+  };
+  ["pointerdown", "touchend", "keydown"].forEach(t => document.addEventListener(t, unlock, { passive: true }));
+
   // ตัด markdown / ลิงก์ / อีโมจิออก ก่อนส่งให้ระบบอ่านออกเสียง
   const speakable = s => s.replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
     .replace(/[`*_#>~•]/g, " ").replace(/[\p{Extended_Pictographic}\u200d\uFE0F✦✧♪]/gu, " ").replace(/\s+/g, " ").trim();
+
+  function nextTurn(ms) {                                              // รอบถัดไป: กลับไปฟังผู้ใช้ต่อ
+    clearTimeout(nextT); if (!convo) return;
+    nextT = setTimeout(() => { if (convo && !busy && !listening && isOpen) startListen(); }, ms);
+  }
   function speak(text) {
-    if (!speakOn || !synth) return;
-    const t = speakable(text); if (!t) return;
+    const t = speakOn && synth ? speakable(text) : "";
+    if (!t) { nextTurn(1500); return; }                                // ปิดเสียงอยู่: รออ่านคำตอบแป๊บนึงแล้วฟังต่อ
     synth.cancel();
     const u = new SpeechSynthesisUtterance(t.slice(0, 600));
     u.lang = VOICE_LANG; if (thVoice) u.voice = thVoice; u.rate = 1.05; u.pitch = 1.15;
-    u.onstart = () => { root.dataset.talk = "1"; };                      // ปากโมจิขยับตามเสียง
-    u.onend = u.onerror = () => { root.dataset.talk = "0"; };
+    u.onstart = () => { root.dataset.talk = "1"; };                    // ปากโมจิขยับตามเสียง
+    u.onend = () => { root.dataset.talk = "0"; nextTurn(450); };        // พูดจบ -> ฟังต่อ (หน่วงนิดหน่อยกันไมค์ได้ยินเสียงตัวเอง)
+    u.onerror = () => { root.dataset.talk = "0"; };
     synth.speak(u);
   }
   function stopSpeak() { if (synth) synth.cancel(); root.dataset.talk = "0"; }
@@ -3685,39 +3707,43 @@
   function stopListen() { if (rec) { try { rec.stop(); } catch (e) {} } }
   function startListen() {
     if (!SR || busy || listening) return;
-    stopSpeak(); hideBubble();
+    clearTimeout(nextT); stopSpeak(); hideBubble();
     rec = new SR(); rec.lang = VOICE_LANG; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    let finalText = "";
-    rec.onstart = () => {
-      listening = true; mic.classList.add("rec"); mic.setAttribute("aria-label", "หยุดฟัง");
-      input.placeholder = "กำลังฟัง... พูดได้เลย"; setState("listening");
-    };
+    let finalText = "", fatal = false;
+    rec.onstart = () => { listening = true; paintMic(); input.placeholder = "กำลังฟัง... พูดได้เลย"; setState("listening"); };
     rec.onresult = e => {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
       input.value = fixText(finalText + interim).trim(); send.disabled = !input.value;
     };
     rec.onerror = e => {
+      if (/^(not-allowed|service-not-allowed|audio-capture|network)$/.test(e.error)) { fatal = true; convo = false; }
+      if (e.error === "no-speech" && convo) return;                    // โหมดต่อเนื่อง: เงียบก็แค่ฟังใหม่ ไม่ต้องเตือน
       const msg = { "not-allowed": "ต้องอนุญาตให้ใช้ไมโครโฟนก่อนนะ 🎤", "service-not-allowed": "ต้องอนุญาตให้ใช้ไมโครโฟนก่อนนะ 🎤",
         "no-speech": "ไม่ได้ยินเสียงเลย ลองใหม่นะ", "audio-capture": "หาไมโครโฟนไม่เจอ", "network": "เน็ตมีปัญหา ฟังไม่สำเร็จ" }[e.error];
       if (msg) showBubble(msg, { type: false, hold: 5000 });
       else if (e.error !== "aborted") showBubble("ฟังไม่สำเร็จ (" + e.error + ")", { type: false, hold: 4000 });
     };
     rec.onend = () => {
-      listening = false; mic.classList.remove("rec"); mic.setAttribute("aria-label", "พูดคุยด้วยเสียง"); input.placeholder = PLACEHOLDER;
+      listening = false; input.placeholder = PLACEHOLDER; paintMic();
       if (!busy) setState(isOpen ? "listening" : "idle");
-      if (finalText.trim() && input.value.trim()) {                       // พูดจบ -> ส่งเอง แล้วให้โมจิตอบเป็นเสียง
-        if (!userMuted) setSpeak(true);
+      if (finalText.trim() && input.value.trim()) {                     // พูดจบ -> ส่งเอง แล้วให้โมจิตอบเป็นเสียง
+        idleRounds = 0; if (!userMuted) setSpeak(true);
         if (pill.requestSubmit) pill.requestSubmit(); else send.click();
+      } else if (convo && !fatal) {                                     // ไม่ได้ยินอะไร: ฟังใหม่ ถ้าเงียบติดกันหลายรอบก็หยุดเอง
+        if (++idleRounds >= MAX_IDLE) { endConvo(); showBubble("เงียบไปนานแล้ว เลยหยุดฟังนะ กด 🎤 เพื่อคุยต่อได้เลย ✦", { type: false, hold: 5000 }); }
+        else nextTurn(300);
       }
     };
-    try { rec.start(); } catch (e) {}
+    try { rec.start(); } catch (e) { convo = false; paintMic(); }
   }
-  mic.addEventListener("click", () => (listening ? stopListen() : startListen()));
+  function startConvo() { if (!SR || busy) return; convo = true; idleRounds = 0; paintMic(); startListen(); }
+  function endConvo() { convo = false; clearTimeout(nextT); stopListen(); stopSpeak(); paintMic(); }
+
+  mic.addEventListener("click", () => { if (convo || listening) endConvo(); else startConvo(); });
   spk.addEventListener("click", () => { setSpeak(!speakOn); userMuted = !speakOn; });
-  btn.addEventListener("click", () => { if (!isOpen) { stopListen(); stopSpeak(); } });                          // ปิดช่องแชท = หยุดฟัง/หยุดพูด
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { stopListen(); stopSpeak(); } });
-  setSpeak(!!synth && !!window.SpeechSynthesisUtterance);        // เปิดเสียงตอบเป็นค่าเริ่มต้น (กด 🔊 เพื่อปิด)
+  setSpeak(!!synth && !!window.SpeechSynthesisUtterance);              // เปิดเสียงตอบเป็นค่าเริ่มต้น (กด 🔊 เพื่อปิด)
+  paintMic();
 
   /* ---------- เริ่มทำงาน ---------- */
   function start() {
