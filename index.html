@@ -921,6 +921,9 @@
   .vol-ic:hover { color: var(--text); }
   .vol-ic:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
   .vol-ic svg { width: 16px; height: 16px; }
+  .vol-ic.nx:active { color: var(--accent); transform: translateX(2px); }
+  .vol-ic.nx.go svg { animation: nxGo .45s ease-out; }
+  @keyframes nxGo { 40% { transform: translateX(5px); opacity: .3; } 41% { transform: translateX(-5px); } }
   .vol-ic .w1, .vol-ic .w2, .vol-ic .x { opacity: 0; }
   .vol[data-l="1"] .w1, .vol[data-l="2"] .w1, .vol[data-l="2"] .w2 { opacity: 1; }
   .vol[data-l="0"] .x { opacity: 1; color: var(--accent); }
@@ -1263,6 +1266,7 @@
 
     <div class="tile music rv" style="--d:.5s">
       <div class="label">Listening <a id="m-link" href="#" target="_blank" rel="noopener" hidden>spotify</a><div class="vol" id="volbox" data-l="1">
+        <button type="button" class="vol-ic nx" id="m-next" aria-label="Next track" title="Next track"><svg viewBox="0 0 16 16" fill="currentColor" stroke="none" aria-hidden="true"><path d="M3 3l7 5-7 5z"/><path d="M11 3h2v10h-2z"/></svg></button>
         <button type="button" class="vol-ic" id="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none"/><path class="w1" d="M10.2 6.2a2.8 2.8 0 0 1 0 3.6"/><path class="w2" d="M12 4.4a5.3 5.3 0 0 1 0 7.2"/><path class="x" d="M10.5 6l3.5 4M14 6l-3.5 4"/></svg></button>
         <div class="fader"><input type="range" id="vol" min="0" max="1" step="0.01" value="0.4" aria-label="Volume"></div>
         <output id="vol-n" for="vol">40</output>
@@ -1381,7 +1385,7 @@
     bassSync: 0,   // seconds: raise if the visuals feel late, lower if they feel early
   };
   CONFIG.tracks.forEach(t => { t.src = encodeURI(t.src); if (t.cover) t.cover = encodeURI(t.cover); });   // ชื่อไฟล์ภาษาไทยต้อง encode ก่อนใช้เป็น URL
-  CONFIG.music = CONFIG.tracks[0];                        // เพลงที่กำลังใช้อยู่ (เปลี่ยนตามตอนสั่งเปลี่ยนเพลง)
+  CONFIG.music = CONFIG.tracks[Math.random() * CONFIG.tracks.length | 0];   // สุ่มเพลงตอนเปิดเว็บ / เพลงที่กำลังใช้อยู่ (เปลี่ยนตามตอนสั่งเปลี่ยนเพลง)
   const DISCORD_ID = CONFIG.discordId;
   const TIMEZONE = CONFIG.timezone;
 
@@ -2033,6 +2037,10 @@
     return T[i];
   }
   window.__setTrack = setTrack;
+  $("m-next").addEventListener("click", e => {
+    e.stopPropagation(); const b = e.currentTarget;
+    if (setTrack("next")) { b.classList.remove("go"); void b.offsetWidth; b.classList.add("go"); }
+  });
   window.__trackBusy = () => trackBusy;
   window.__tracks = () => CONFIG.tracks;   // แชทมี CONFIG ของตัวเองซ้อนอยู่ ต้องอ่านผ่านตรงนี้
 
@@ -3196,6 +3204,7 @@
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#th-panel, #th-btn")) { panel.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape") panel.classList.remove("open"); });
   try { const v = JSON.parse(localStorage.getItem("wp")); if (v) { S = { ...DEF, ...v.S }; cur = TH.find(x => x.id === v.id) || cur; } } catch (e) {}
+  cur = TH[Math.random() * TH.length | 0]; if (cur.dim != null) S.dim = cur.dim;   // สุ่มธีมทุกครั้งที่เปิดเว็บ (ฟอนต์/ขนาดที่ตั้งไว้ยังคงเดิม)
   { let q = 0, ev; addEventListener("pointermove", e => { if (e.pointerType !== "mouse" || !root.classList.contains("lg")) return; ev = e; if (q) return; q = requestAnimationFrame(() => { q = 0; const t = ev.target.closest && ev.target.closest(".tile"); if (!t) return; const r = t.getBoundingClientRect(); t.style.setProperty("--lx", (ev.clientX - r.left) + "px"); t.style.setProperty("--ly", (ev.clientY - r.top) + "px"); }); }, { passive: true }); }
   addEventListener("resize", size); addEventListener("litechange", () => { size(); lgSync(); });
   document.addEventListener("visibilitychange", () => document.hidden ? sleep() : wake());
