@@ -953,6 +953,19 @@
   .music .player:not(.paused) .arm { transform: rotate(19deg); transition-delay: .35s; }
   @media (max-width: 600px) { .music .arm { right: 1px; } }
 
+  /* เปลี่ยนเพลง: แผ่นเก่าเลื่อนออก -> แผ่นใหม่เลื่อนเข้า + วงแหวนกระเพื่อม + ชื่อเพลงเรืองแสงแล้วจาง */
+  .music.trk-out .deck, .music.trk-out .info { animation: trkOut .28s cubic-bezier(.4,0,1,1) forwards; }
+  .music.trk-in .deck { animation: trkInDeck .75s cubic-bezier(.2,.9,.25,1.12) both; }
+  .music.trk-in .info { animation: trkInInfo .55s cubic-bezier(.2,.9,.3,1) both; }
+  .music.trk-in .info .t1 { animation: trkTitle 1.2s ease-out both; }
+  .music.trk-in .deck::after { content: ""; position: absolute; inset: -5px; border: 1px solid var(--accent); pointer-events: none; animation: trkRing .85s ease-out both; }
+  @keyframes trkOut { to { opacity: 0; translate: -14px 0; filter: blur(3px); } }
+  @keyframes trkInDeck { from { opacity: 0; translate: 18px 0; rotate: 6deg; filter: blur(3px); } }
+  @keyframes trkInInfo { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
+  @keyframes trkTitle { from { color: var(--accent); text-shadow: 0 0 10px var(--accent); } }
+  @keyframes trkRing { from { opacity: .9; transform: scale(.92); } to { opacity: 0; transform: scale(1.2); } }
+  @media (prefers-reduced-motion: reduce) { .music.trk-out .deck, .music.trk-out .info, .music.trk-in .deck, .music.trk-in .info, .music.trk-in .info .t1, .music.trk-in .deck::after { animation: none; } }
+
   /* FIM letters */
   header h1 .fl { cursor: pointer; transition: color .2s, translate .25s cubic-bezier(.3,1.6,.5,1); }
   header h1 .fl:hover { color: var(--accent); translate: 0 -.1em; }
@@ -1359,9 +1372,16 @@
     bio: "hi everyone my g",
     discordId: "1440347042605039790",
     timezone: "Asia/Bangkok",
-    music: { src: "20min.mp3", title: "20 Min", artist: "Lil Uzi Vert", cover: "Liluzi.GIF" },   // cover: image next to index.html (leave "" for the plain sleeve)
+    // เพลงทั้งหมดที่ AI สั่งเปลี่ยนได้ (id ใช้ตัวอักษร a-z ตัวเลข - _ เท่านั้น) / ตัวแรกคือเพลงเริ่มต้น
+    // cover: image next to index.html (leave "" for the plain sleeve) / อยากเพิ่มเพลงอีก แค่เพิ่มบรรทัดตรงนี้
+    tracks: [
+      { id: "uzi",   src: "20min.mp3",          title: "20 Min",       artist: "Lil Uzi Vert", cover: "Liluzi.GIF" },
+      { id: "magic", src: "นักแสดงตบตา.mp3",   title: "นักแสดงตบตา", artist: "",             cover: "" },
+    ],
     bassSync: 0,   // seconds: raise if the visuals feel late, lower if they feel early
   };
+  CONFIG.tracks.forEach(t => t.src = encodeURI(t.src));   // ชื่อไฟล์ภาษาไทยต้อง encode ก่อนใช้เป็น URL
+  CONFIG.music = CONFIG.tracks[0];                        // เพลงที่กำลังใช้อยู่ (เปลี่ยนตามตอนสั่งเปลี่ยนเพลง)
   const DISCORD_ID = CONFIG.discordId;
   const TIMEZONE = CONFIG.timezone;
 
@@ -1676,13 +1696,14 @@
   if (!CONFIG.music.src) $("m-time").textContent = "no track set";
 
   const player = $("player");
-  (() => {   // sleeve artwork for the local mp3 (Spotify tracks bring their own art)
+  function setCover(url) {   // sleeve artwork for the local mp3 (Spotify tracks bring their own art)
     const c = $("m-cover"), sl = c.parentElement;
-    if (!CONFIG.music.cover) { c.remove(); return; }
     c.onload = () => { c.hidden = false; sl.classList.add("has-cover"); };
     c.onerror = () => { c.hidden = true; sl.classList.remove("has-cover"); };
-    c.src = CONFIG.music.cover;
-  })();
+    if (!url) { c.hidden = true; c.removeAttribute("src"); sl.classList.remove("has-cover"); return; }
+    c.src = url;
+  }
+  setCover(CONFIG.music.cover);
   // Spotify track from Discord activity (via Lanyard); null = fall back to the local mp3
   let sp = null;
   function updateSp() {
@@ -1735,7 +1756,7 @@
 
   const toggle = () => {
     if (sp) { embedOpen = !embedOpen; if (embedOpen) audio.pause(); renderEmbed(); return; }
-    if (!CONFIG.music.src) return;
+    if (!CONFIG.music.src || trackBusy) return;
     audio.paused ? audio.play().catch(() => {}) : audio.pause();
   };
   player.addEventListener("click", toggle);
@@ -1938,9 +1959,81 @@
     }
     return { env, fps };
   }
-  if (CONFIG.music.src) setTimeout(() => analyseBass(CONFIG.music.src)
-    .then(r => { BASS.env = r.env; BASS.fps = r.fps; if (BASS.wake) BASS.wake(); })
-    .catch(e => console.warn("bass analysis failed", e)), 600);
+  const bassMem = new Map();   // วิเคราะห์เบสของแต่ละเพลงครั้งเดียว แล้วจำไว้
+  async function loadBass(src) {
+    BASS.env = null; if (BASS.wake) BASS.wake();
+    try {
+      let r = bassMem.get(src);
+      if (!r) { r = await analyseBass(src); bassMem.set(src, r); }
+      if (CONFIG.music.src !== src) return;                       // ระหว่างรอมีการเปลี่ยนเพลงไปแล้ว
+      BASS.env = r.env; BASS.fps = r.fps; if (BASS.wake) BASS.wake();
+    } catch (e) { console.warn("bass analysis failed", e); }
+  }
+  if (CONFIG.music.src) setTimeout(() => loadBass(CONFIG.music.src), 600);
+
+  // ====== Track switching: AI สั่ง [[track:ID]] / [[track:next]] ได้ ======
+  // จังหวะ: เสียงค่อยๆ เบาลง -> เข็มยกขึ้น แผ่นเก่าเลื่อนออก -> ชื่อเพลงสุ่มตัวอักษรแล้วค่อยๆ เฉลย แผ่นใหม่เลื่อนเข้า มีวงแหวนกระเพื่อม -> เข็มลง แผ่นหมุนเร็วแล้วช้าลง เสียงค่อยๆ ดังขึ้น
+  let trackBusy = false, scrTm = 0;
+  const trkReduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const trkSleep = ms => new Promise(r => setTimeout(r, ms));
+  function trkFade(to, ms) {
+    return new Promise(res => {
+      const from = audio.volume, t0 = performance.now();
+      const id = setInterval(() => {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        audio.volume = Math.min(1, Math.max(0, from + (to - from) * k));
+        if (k >= 1) { clearInterval(id); res(); }
+      }, 30);
+    });
+  }
+  function trkScramble(el, text, ms) {
+    clearInterval(scrTm);
+    if (trkReduced.matches || !text) { el.textContent = text; return; }
+    const G = "01#%$&*+=<>/", ch = [...text], t0 = performance.now();
+    scrTm = setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / ms), n = k * ch.length;
+      el.textContent = k >= 1 ? text : ch.map((c, i) => c === " " || i < n ? c : G[Math.random() * G.length | 0]).join("");
+      if (k >= 1) clearInterval(scrTm);
+    }, 40);
+  }
+  async function trkSwap(t) {
+    const mus = player.closest(".music"), vol = +volIn.value, quick = trkReduced.matches;
+    try {
+      if (!quick) { mus.classList.add("trk-out"); await trkFade(0, 280); }
+      audio.pause();                                              // เข็มยกขึ้น แผ่นหดเข้าซอง
+      if (!quick) await trkSleep(320);
+      CONFIG.music = t; audio.src = t.src;                        // audio.loop ยังเป็น true เหมือนเดิม
+      trkScramble($("m-title"), t.title, 520);
+      $("m-artist").textContent = t.artist || "";
+      $("m-prog").style.width = "0";
+      setCover(t.cover);
+      mus.classList.remove("trk-out");
+      if (!quick) { void mus.offsetWidth; mus.classList.add("trk-in"); }
+      loadBass(t.src);
+      if (!quick) await trkSleep(580);
+      await audio.play().catch(e => console.warn("play failed", e));   // เข็มลงจังหวะนี้
+      paintTitle();
+      if (!quick) {
+        const a = document.querySelector(".music .lbl").getAnimations()[0];
+        if (a) { a.updatePlaybackRate(9); setTimeout(() => a.updatePlaybackRate(1), 550); }   // แผ่นหมุนเร็วตอนเริ่ม แล้วค่อยๆ ช้าลง
+        await trkFade(vol, 520);
+      }
+      setTimeout(() => mus.classList.remove("trk-in"), 900);
+    } finally {
+      audio.volume = vol; trackBusy = false;
+    }
+  }
+  // คืน track ที่กำลังเปลี่ยนไป (หรือ null ถ้าเปลี่ยนไม่ได้) / id = "next" หรือ id ใน CONFIG.tracks
+  function setTrack(id) {
+    const T = CONFIG.tracks, cur = T.indexOf(CONFIG.music);
+    const i = id === "next" ? (cur + 1) % T.length : T.findIndex(t => t.id === id);
+    if (i < 0 || sp || trackBusy) return null;                    // sp = กำลังแสดงเพลง Spotify อยู่
+    if (i === cur) { if (audio.paused) audio.play().catch(() => {}); return null; }
+    trackBusy = true; trkSwap(T[i]);
+    return T[i];
+  }
+  window.__setTrack = setTrack;
+  window.__trackBusy = () => trackBusy;
 
   (() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -3754,10 +3847,15 @@
   }
   function runCommands(full) {
     const done = [];
-    for (const [, k, v] of full.matchAll(/\[\[(theme|music|fx):([a-z]+)\]\]/g)) {
+    for (const [, k, v] of full.matchAll(/\[\[(theme|music|fx|track):([a-z0-9_-]+)\]\]/g)) {
       if (k === "theme" && window.__setTheme && window.__setTheme(v)) done.push("เปลี่ยนธีมแล้ว");
+      else if (k === "track") {
+        const t = window.__setTrack && window.__setTrack(v);
+        if (t) done.push("เปลี่ยนเพลงเป็น " + t.title);
+      }
       else if (k === "music") {
         const p = $("player"); if (!p) continue;
+        if (window.__trackBusy && window.__trackBusy()) continue;   // กำลังเปลี่ยนเพลงอยู่ ให้ระบบเปลี่ยนเพลงเล่นเอง
         const paused = p.classList.contains("paused");
         if ((v === "play" && paused) || (v === "pause" && !paused)) { p.click(); done.push(v === "play" ? "เปิดเพลงแล้ว" : "หยุดเพลงแล้ว"); }
       }
@@ -3779,6 +3877,8 @@
       t("act-name") && "fim กำลังทำ: " + [t("act-name"), t("act-detail")].filter(Boolean).join(" · "),
       song && "เพลงในเว็บ: " + song + (t("m-artist") ? " - " + t("m-artist") : "") + (p && p.classList.contains("paused") ? " (หยุดอยู่)" : " (กำลังเล่น)"),
       t("th-sub") && "ธีมตอนนี้: " + t("th-sub"),
+      sp ? "ตอนนี้เว็บแสดงเพลงจาก Spotify ของ fim อยู่ จึงสั่งเปลี่ยนเพลงด้วย [[track:ID]] ไม่ได้"
+         : "เพลงที่มีในเว็บ (ใช้กับ [[track:ID]]): " + CONFIG.tracks.map(x => x.id + "=" + x.title + (x.artist ? " - " + x.artist : "")).join(", "),
     ].filter(Boolean).join("\n");
   }
 
