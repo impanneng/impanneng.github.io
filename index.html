@@ -3737,7 +3737,8 @@
     return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<pre><code>" + blocks[i] + "</code></pre>");
   }
   // ซ่อนคำสั่ง [[...]] ออกจากข้อความที่แสดง (รวมถึงคำสั่งที่ยังพิมพ์มาไม่ครบระหว่าง stream)
-  const clean = s => fixText(s).replace(/\[\[[^\]]*\]\]/g, "").replace(/\[\[?[^\]]*$/, "").replace(/[ \t]+$/gm, "").trim();
+  const NAME_FIX = /ไอเอ็มพี[ก-๛]{0,10}เอ็น(?:จี)?/g;                           // กันพลาด: ถ้า AI ถอดเสียงชื่อ impanneng เป็นไทย ให้แปลงกลับ
+  const clean = s => fixText(s).replace(NAME_FIX, "impanneng").replace(/\[\[[^\]]*\]\]/g, "").replace(/\[\[?[^\]]*$/, "").replace(/[ \t]+$/gm, "").trim();
 
   /* =============== คำสั่งที่บอทสั่งหน้าเว็บได้ ([[theme:x]] [[music:play]] [[fx:party]]) =============== */
   function party() {
@@ -3772,6 +3773,7 @@
     const now = new Date().toLocaleString("th-TH", { timeZone: "Asia/Bangkok", weekday: "long", hour: "2-digit", minute: "2-digit" });
     const p = $("player"), song = t("m-title");
     return [
+      "กฎการเขียน: ชื่อและคำภาษาอังกฤษ (เช่น impanneng, fim, Instagram, GitHub, THEMES) ให้เขียนด้วยตัวอักษรอังกฤษตามเดิมเสมอ ห้ามถอดเสียงเป็นตัวอักษรไทย (ห้ามเขียนว่า ไอเอ็มพีเอ็นอีเอ็น) ผู้ใช้พิมพ์ไทยเท่านั้น ตอบเป็นภาษาไทย",
       "เวลาที่กรุงเทพฯ: " + now,
       t("dc-status") && "สถานะ discord ของ fim: " + t("dc-status"),
       t("act-name") && "fim กำลังทำ: " + [t("act-name"), t("act-detail")].filter(Boolean).join(" · "),
@@ -3905,6 +3907,7 @@
   };
   input.addEventListener("input", paintRing);
   new MutationObserver(paintRing).observe(send, { attributes: true, attributeFilter: ["disabled"] });   // ครอบคลุมตอนข้อความถูกเซ็ตจากเสียง / ล้างหลังส่ง
+  const isEng = t => !THAI.test(t) && /[A-Za-z]{2,}/.test(t);                                       // ไม่มีตัวไทยเลย และมีตัวอังกฤษ = ภาษาอังกฤษ
   const BIT = ["#ffa84a", "#ff4fa8", "#7ad7ff", "#b88cff"];
   function burst() {
     send.classList.remove("fire"); void send.offsetWidth; send.classList.add("fire"); setTimeout(() => send.classList.remove("fire"), 650);
@@ -3919,12 +3922,16 @@
       root.appendChild(b); setTimeout(() => b.remove(), 800);
     }
   }
-  pill.addEventListener("submit", () => { if (input.value.trim() && !busy) burst(); });             // ทำงานก่อน handler หลัก (ซึ่งเป็นตัวล้างช่อง)
+  pill.addEventListener("submit", () => { if (input.value.trim() && !busy && !isEng(input.value)) burst(); });             // ทำงานก่อน handler หลัก (ซึ่งเป็นตัวล้างช่อง)
 
   pill.addEventListener("submit", async e => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy) return;
+    if (isEng(text)) {                                                   // ภาษาอังกฤษ: ไม่ส่งให้ AI แจ้งว่าไม่รองรับ
+      input.value = ""; send.disabled = true; paintRing(); root.dataset.typing = "0";
+      showBubble("ขออภัย ระบบไม่รองรับภาษาอังกฤษ", { type: false, hold: 4000 }); replay("oops", 500); return;
+    }
     stopSpeak(); input.value = ""; send.disabled = true; root.dataset.typing = "0";
     busy = true; setState("thinking"); showThinking();
     history.push({ role: "user", text });
