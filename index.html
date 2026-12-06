@@ -1376,11 +1376,11 @@
     // cover: image next to index.html (leave "" for the plain sleeve) / อยากเพิ่มเพลงอีก แค่เพิ่มบรรทัดตรงนี้
     tracks: [
       { id: "uzi",   src: "20min.mp3",          title: "20 Min",       artist: "Lil Uzi Vert", cover: "Liluzi.GIF" },
-      { id: "magic", src: "นักแสดงตบตา.mp3",   title: "นักแสดงตบตา", artist: "",             cover: "" },
+      { id: "magic", src: "นักแสดงตบตา.mp3",   title: "นักแสดงตบตา", artist: "MaxMillor x ize so cold. x PORZAX", cover: "นักแสดงตบตา.JPG" },
     ],
     bassSync: 0,   // seconds: raise if the visuals feel late, lower if they feel early
   };
-  CONFIG.tracks.forEach(t => t.src = encodeURI(t.src));   // ชื่อไฟล์ภาษาไทยต้อง encode ก่อนใช้เป็น URL
+  CONFIG.tracks.forEach(t => { t.src = encodeURI(t.src); if (t.cover) t.cover = encodeURI(t.cover); });   // ชื่อไฟล์ภาษาไทยต้อง encode ก่อนใช้เป็น URL
   CONFIG.music = CONFIG.tracks[0];                        // เพลงที่กำลังใช้อยู่ (เปลี่ยนตามตอนสั่งเปลี่ยนเพลง)
   const DISCORD_ID = CONFIG.discordId;
   const TIMEZONE = CONFIG.timezone;
