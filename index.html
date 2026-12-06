@@ -824,7 +824,8 @@
   .music .ps::before { content: "\25B6"; }
   .music .player:not(.paused) .ps::before { content: "\275A\275A"; }
   .music .player.sp .ps::before { content: "\25B6"; }
-  .music #m-time:not(.err) { display: none; }   /* ซ่อนตัวเลขเวลา (โชว์เฉพาะตอนไฟล์เพลงโหลดไม่ได้) */
+  .music #m-time:not(.err) { display: none; }
+  .music .pbar { display: none; }   /* ซ่อนแถบความคืบหน้า */   /* ซ่อนตัวเลขเวลา (โชว์เฉพาะตอนไฟล์เพลงโหลดไม่ได้) */
   .music .info .t3 { margin: 0; font-size: 11px; letter-spacing: 0; text-transform: none; color: #6b6b76; font-variant-numeric: tabular-nums; }
   .music .bars { margin-left: auto; height: 12px; gap: 2px; }
   .music .bars i { width: 3px; border-radius: 0; background: #8a8a96; }
