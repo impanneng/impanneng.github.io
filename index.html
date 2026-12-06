@@ -473,11 +473,11 @@
   @keyframes brL { 50% { transform: translateX(5px); } }
   @keyframes brR { 50% { transform: translateX(-5px); } }
   @media (hover: hover) {
-    #enter.ready:hover .en-cta { letter-spacing: .36em; }
-    #enter.ready:hover .en-cta .l { animation: none; transform: translateX(8px); }
-    #enter.ready:hover .en-cta .r { animation: none; transform: translateX(-8px); }
+    #enter.ready .en-cta:hover { letter-spacing: .36em; }
+    #enter.ready .en-cta:hover .l { animation: none; transform: translateX(8px); }
+    #enter.ready .en-cta:hover .r { animation: none; transform: translateX(-8px); }
   }
-  #enter.ready:active .en-cta { transform: scale(.96); }
+  #enter.ready .en-cta:active { transform: scale(.96); }
   .en-sub { display: grid; justify-items: center; }
   .en-sub > * { grid-area: 1 / 1; }
   .en-hint { font-family: "Silkscreen", monospace; font-size: 9px; letter-spacing: .3em; color: var(--muted);
@@ -517,9 +517,20 @@
   .lite-toggle[aria-pressed="true"] b { color: var(--accent); }
   /* ====== 3D ASCII rose (canvas, sized by JS to fit the screen) ====== */
   .en-rose { display: block; margin: 0 auto clamp(6px, 1.5vh, 14px); max-width: 100%; pointer-events: none; user-select: none;
-    filter: drop-shadow(0 0 8px rgba(227,23,62,.4)); transition: filter .6s; }
-  .en-rose.done { filter: drop-shadow(0 0 14px rgba(255,90,110,.5)); }
+    filter: none; }
+  .en-rose.done { filter: none; }
   .lite .en-rose { filter: none; }
+  /* tap effects: glow flash on the rose + flying petals */
+  #enter.on-rose { cursor: pointer; }
+  #enter { touch-action: none; }
+  #enter.ready.on-rose { cursor: grab; }
+  #enter.dragging, #enter.dragging.on-rose { cursor: grabbing !important; }
+  .en-rose.pop { animation: rosePop .7s ease-out; }
+  @keyframes rosePop { from { filter: brightness(1.5); } }
+  .lite .en-rose.pop { animation: none; }
+  .rose-petal { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; width: var(--s); height: calc(var(--s) * 1.35);
+    border-radius: 0 100% 0 100%; background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 0 8px rgba(255,70,110,.55); will-change: transform, opacity; }
+  @media (prefers-reduced-motion: reduce) { .rose-petal { display: none; } .en-rose.pop { animation-duration: .01s; } }
   #enter:not(.ready) { cursor: progress; }
   /* on click: the screen slowly blurs and fades away */
   #enter.hide { cursor: default; pointer-events: none;
@@ -1224,7 +1235,7 @@
       <span class="txt" id="en-wait-txt">BLOOMING</span>
       <span class="bar"><i id="en-wait-bar"></i></span>
     </div>
-    <div class="en-hint" aria-hidden="true">tap anywhere · press any key</div>
+    <div class="en-hint" aria-hidden="true">drag the rose · tap away to enter</div>
     </div>
   </div>
 </div>
@@ -2222,11 +2233,11 @@
 
       // grid: {cols, rows, cw, ch, W, H, L, C, D, F, P}
       function raster(t, tYaw, tb, g) {
-        const s = ss(0.9, 2.6, t) * (1 + 0.02 * Math.sin(TAU2 * (tYaw - 6) / 2.4) * ss(6, 6.8, tYaw));
+        const s = ss(0.9, 2.6, t) * (1 + 0.02 * Math.sin(TAU2 * (tYaw - 6) / 2.4) * ss(6, 6.8, tYaw)) * (1 + (g.bump || 0));
         g.L.fill(0); g.D.fill(-3); g.F.fill(0);
         if (s <= 0) return false;
         geometry(t);
-        const yaw = 0.4 + 0.32 * tYaw, cy = Math.cos(yaw), sy = Math.sin(yaw);
+        const yaw = 0.4 + 0.32 * tYaw + (g.spin || 0), cy = Math.cos(yaw), sy = Math.sin(yaw);
         const SCALE = g.sk * g.W, CY = 0.58 * g.H, cols = g.cols, rows = g.rows;
         // everything the inner loop needs, hoisted out of it
         const cd1 = CAMD[1], cd2 = CAMD[2], cu1 = CAMUP[1], cu2 = CAMUP[2];
@@ -2322,12 +2333,28 @@
     if (!sim.raster(t, tYaw, tb, G)) return;
     const n = cols * rows, glitching = t < 5.5;
     let used = 0;
+    // tap ripples: expanding rings (pixel radius, band width, strength)
+    const rp = [], band = fs * 3.5;
+    if (G.rips) for (const q of G.rips) { const age = (G.now - q.t) / 1000; if (age < 0) continue; const k = age / RIP_LIFE; rp.push([q.x, q.y, age * 0.6 * G.W, (1 - k) * (1 - k) * q.amp]); }
     // pass 1: decide the glyph and the (quantised) colour of every lit cell, chained into one list per colour
     for (let i = 0; i < n; i++) {
-      if (!(L[i] > 0.03)) { firstOn[i] = Infinity; continue; }
+      const x = i % cols, y = (i / cols) | 0;
+      let rip = 0;
+      if (rp.length) for (let q = 0; q < rp.length; q++) {
+        const e = 1 - Math.abs(Math.hypot((x + .5) * cw - rp[q][0], (y + .5) * ch - rp[q][1]) - rp[q][2]) / band;
+        if (e > 0 && e * rp[q][3] > rip) rip = e * rp[q][3];
+      }
+      if (!(L[i] > 0.03)) {
+        firstOn[i] = Infinity;
+        if (rip < 0.16 || Math.random() > 0.6) continue;                 // empty cell: only the wave itself is drawn
+        const ri = Math.min(25, (255 * Math.min(1, rip * 1.2) / 10) | 0), gi = (255 * 0.42 * rip / 10) | 0, bi = (255 * 0.6 * rip / 10) | 0;
+        const key = (ri * 26 + gi) * 26 + bi;
+        CHR[i] = RIPCH[(Math.random() * RIPCH.length) | 0];
+        if (HEAD[key] < 0) USED[used++] = key;
+        NEXT[i] = HEAD[key]; HEAD[key] = i; continue;
+      }
       if (firstOn[i] === Infinity) firstOn[i] = t;
       // silhouette edges get line characters that follow the outline
-      const x = i % cols, y = (i / cols) | 0;
       const f = D[i], nr = x + 1 < cols && L[i + 1] > 0.03 ? D[i + 1] : -3, nl = x > 0 && L[i - 1] > 0.03 ? D[i - 1] : -3;
       const nd = y + 1 < rows && L[i + cols] > 0.03 ? D[i + cols] : -3, nu = y > 0 && L[i - cols] > 0.03 ? D[i - cols] : -3;
       const jump = Math.max(Math.abs(f - nr), Math.abs(f - nl), Math.abs(f - nd), Math.abs(f - nu));
@@ -2341,6 +2368,10 @@
       let r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
       if (edge) { r = r * 1.25 + 0.06; g = g * 1.25 + 0.06; b = b * 1.25 + 0.06; }
       if (glitching && t - firstOn[i] < SETTLE[i]) { chr = GLITCH[(Math.random() * GLITCH.length) | 0]; r = r * 0.5 + 0.45; g = g * 0.5 + 0.45; b = b * 0.5 + 0.45; }
+      if (rip > 0) {                                                       // the wave lights the rose up and scrambles its letters
+        const k = Math.min(0.85, rip * 0.9); r += (1 - r) * k; g += (0.8 - g) * k; b += (0.85 - b) * k;
+        if (!F[i] && rip > 0.45 && Math.random() < 0.5) chr = GLITCH[(Math.random() * GLITCH.length) | 0];
+      }
       const ri = (Math.min(1, Math.max(0, r)) * 255) / 10 | 0, gi = (Math.min(1, Math.max(0, g)) * 255) / 10 | 0, bi = (Math.min(1, Math.max(0, b)) * 255) / 10 | 0;
       if (!(ri | gi | bi)) continue;
       const key = (ri * 26 + gi) * 26 + bi;
@@ -2365,6 +2396,83 @@
     waitBar.style.transform = "scaleX(1)";
     waitTxt.textContent = "READY";                     // shown briefly while the indicator animates out
   }
+  // ====== tap the rose: ripple wave + spring pop + spin kick + flying petals (+ tiny vibration on phones) ======
+  const RIP_LIFE = 1.15, RIPCH = "*+o.:", FX = { bump: 0, bv: 0, spin: 0, sv: 0, rips: [], last: 0 };
+  const PETAL_COLS = [["#ff3b5c", "#a8102e"], ["#ff6f91", "#c2185b"], ["#ff9fb5", "#e0356b"], ["#ffd0da", "#ff6f91"], ["#e3173e", "#7a0a22"]];
+  let combo = 0, comboT = 0;
+  function fxStep(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - (FX.last || now)) / 1000)); FX.last = now;
+    FX.bv += (-90 * FX.bump - 9 * FX.bv) * dt; FX.bump += FX.bv * dt;          // spring: pops out, wobbles, settles
+    FX.sv *= Math.exp(-2.4 * dt); if (!FX.drag) FX.spin += FX.sv * dt;                         // spin slows down by itself
+    for (let i = FX.rips.length - 1; i >= 0; i--) if (now - FX.rips[i].t > RIP_LIFE * 1000) FX.rips.splice(i, 1);
+    G.bump = FX.bump; G.spin = FX.spin; G.rips = FX.rips; G.now = now;
+  }
+  function roseHit(cx, cy) {                           // the canvas ignores pointer events, so hit-test the rose's rough ellipse
+    const r = roseEl.getBoundingClientRect(); if (!r.width) return null;
+    const nx = (cx - r.left) / r.width - 0.5, ny = (cy - r.top) / r.height - 0.52;
+    return (nx * nx) / (0.42 * 0.42) + (ny * ny) / (0.48 * 0.48) <= 1 ? { x: cx - r.left, y: cy - r.top, w: r.width } : null;
+  }
+  function petalBurst(x, y, n) {
+    if (!enter.animate) return;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement("i"), c = PETAL_COLS[(Math.random() * PETAL_COLS.length) | 0];
+      p.className = "rose-petal"; p.style.setProperty("--s", (7 + Math.random() * 9).toFixed(1) + "px");
+      p.style.setProperty("--c1", c[0]); p.style.setProperty("--c2", c[1]);
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, v = 90 + Math.random() * 190;
+      const dx = Math.cos(a) * v, up = Math.sin(a) * v, sway = (Math.random() - 0.5) * 120;
+      const r1 = (Math.random() - 0.5) * 360, r2 = r1 + (Math.random() - 0.5) * 540, dur = 1300 + Math.random() * 1100;
+      enter.appendChild(p);
+      p.animate([
+        { transform: `translate(${x}px,${y}px) rotate(0deg) scale(.3)`, opacity: 1, easing: "cubic-bezier(.15,.7,.35,1)" },
+        { transform: `translate(${x + dx}px,${y + up}px) rotate(${r1}deg) scale(1)`, opacity: 1, offset: .38, easing: "cubic-bezier(.4,0,.8,.6)" },
+        { transform: `translate(${x + dx + sway}px,${y + up + 200 + Math.random() * 180}px) rotate(${r2}deg) scale(.8)`, opacity: 0 }
+      ], { duration: dur, fill: "forwards" }).onfinish = () => p.remove();
+    }
+  }
+  function roseTap(h, cx, cy) {
+    const now = performance.now();
+    combo = now - comboT < 1400 ? combo + 1 : 1; comboT = now;
+    const big = combo % 5 === 0;                                                // every 5th quick tap = a bigger burst
+    roseEl.classList.remove("pop"); void roseEl.offsetWidth; roseEl.classList.add("pop");
+    if (navigator.vibrate) try { navigator.vibrate(big ? [18, 40, 18] : 10); } catch (e) {}
+    if (roseStill) return;                                                      // reduced motion: only the soft glow
+    FX.bv += big ? 4.2 : 2.4;
+    FX.sv += (h.x < h.w / 2 ? -1 : 1) * (big ? 9 : 4.5);                       // tap the left side: spins left, right side: spins right
+    FX.rips.push({ x: h.x, y: h.y, t: now, amp: 1 });
+    if (big) FX.rips.push({ x: h.x, y: h.y, t: now + 160, amp: 0.8 });
+    if (FX.rips.length > 6) FX.rips.splice(0, FX.rips.length - 6);
+    petalBurst(cx, cy, big ? (roseLite ? 18 : 34) : (roseLite ? 6 : 11));
+  }
+  enter.addEventListener("pointermove", e => { if (!entered) enter.classList.toggle("on-rose", !!roseHit(e.clientX, e.clientY)); });
+  // ====== once the rose is open: drag sideways to spin it (horizontal only), it keeps coasting after you let go ======
+  const DRAG_K = 0.010;                                  // radians per pixel dragged
+  let drag = null, suppressClick = false;
+  enter.addEventListener("pointerdown", e => {
+    if (!bloomDone || entered || (e.pointerType === "mouse" && e.button !== 0) || !roseHit(e.clientX, e.clientY)) return;
+    drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: performance.now(), v: 0, on: false };
+  });
+  enter.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.abs(e.clientX - drag.x0) < 8) return;     // small movement still counts as a tap
+      drag.on = true; FX.drag = true; FX.sv = 0; enter.classList.add("dragging");
+      try { enter.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    const now = performance.now(), dt = Math.max(1, now - drag.t) / 1000, da = (e.clientX - drag.x) * DRAG_K;
+    drag.x = e.clientX; drag.t = now; FX.spin += da; drag.v = drag.v * 0.6 + (da / dt) * 0.4;
+    if (roseStill) { G.spin = FX.spin; paintRose(roseStillT, roseStillT, -1); }
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.on) {
+      FX.drag = false; enter.classList.remove("dragging");
+      FX.sv = roseStill || performance.now() - drag.t > 80 ? 0 : Math.max(-14, Math.min(14, drag.v));   // flick = coast
+      suppressClick = true; setTimeout(() => { suppressClick = false; }, 60);
+    }
+    drag = null;
+  }
+  enter.addEventListener("pointerup", endDrag);
+  enter.addEventListener("pointercancel", endDrag);
   let rzTimer = 0;
   addEventListener("resize", () => { clearTimeout(rzTimer); rzTimer = setTimeout(() => { if (!enter.isConnected) return; layoutRose(); if (roseStill) paintRose(roseStillT, roseStillT, -1); }, 120); });
   let roseStillT = 0;
@@ -2387,6 +2495,7 @@
         lastRose = now;
         const ts = Math.max(0, (now - t0) / 1000 * SPEED);
         const tb = blowAt < 0 ? 0 : (now - blowAt) / 1000;
+        fxStep(now);
         paintRose(Math.min(ts, BLOOM_T), ts, tb);
         waitBar.style.transform = "scaleX(" + Math.min(ts / BLOOM_T, 1).toFixed(3) + ")";
         if (ts >= BLOOM_T) finishBloom();
@@ -2414,7 +2523,12 @@
     if (CONFIG.music.src) audio.play().catch(() => {});
     setTimeout(() => enter.remove(), 1000);
   }
-  enter.addEventListener("click", () => { if (!bloomDone) return; go(); });
+  enter.addEventListener("click", e => {
+    if (suppressClick) return;                             // this click is just the end of a drag
+    const h = !entered && roseHit(e.clientX, e.clientY);
+    if (h) { roseTap(h, e.clientX, e.clientY); return; }   // tapping the rose plays with it; tapping anywhere else (or the button) enters
+    if (!bloomDone) return; go();
+  });
   document.addEventListener("keydown", e => {
     if (!bloomDone) { if (e.key === "Tab" && !entered) { e.preventDefault(); enter.focus(); } return; }   // locked until the rose is fully open
     if (e.target && e.target.closest && e.target.closest("#lite-toggle")) return;   // the Lite button must not trigger entering
