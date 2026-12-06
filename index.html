@@ -824,6 +824,7 @@
   .music .ps::before { content: "\25B6"; }
   .music .player:not(.paused) .ps::before { content: "\275A\275A"; }
   .music .player.sp .ps::before { content: "\25B6"; }
+  .music #m-time:not(.err) { display: none; }   /* ซ่อนตัวเลขเวลา (โชว์เฉพาะตอนไฟล์เพลงโหลดไม่ได้) */
   .music .info .t3 { margin: 0; font-size: 11px; letter-spacing: 0; text-transform: none; color: #6b6b76; font-variant-numeric: tabular-nums; }
   .music .bars { margin-left: auto; height: 12px; gap: 2px; }
   .music .bars i { width: 3px; border-radius: 0; background: #8a8a96; }
@@ -1775,7 +1776,8 @@
   }
   ["timeupdate", "loadedmetadata", "durationchange", "playing", "seeked"].forEach(ev => audio.addEventListener(ev, paintTime));
   // ไฟล์โหลดไม่ได้ (ชื่อไฟล์ไม่ตรง / ยังไม่ได้อัปโหลด) ให้บอกตรงๆ แทนที่จะค้างที่ 00:00
-  audio.addEventListener("error", () => { if (!sp) $("m-time").textContent = "โหลดไฟล์เพลงไม่ได้"; });
+  audio.addEventListener("error", () => { if (!sp) { $("m-time").textContent = "โหลดไฟล์เพลงไม่ได้"; $("m-time").classList.add("err"); } });
+  audio.addEventListener("playing", () => $("m-time").classList.remove("err"));
   audio.addEventListener("waiting", () => { if (!sp && !audio.paused) $("m-time").textContent = "loading…"; });
   // volume: fader + mute button + readout (wheel over it nudges by 5)
   const volBox = $("volbox"), volIn = $("vol"), volN = $("vol-n"), muteBtn = $("mute");
