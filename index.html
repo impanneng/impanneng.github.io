@@ -2034,6 +2034,7 @@
   }
   window.__setTrack = setTrack;
   window.__trackBusy = () => trackBusy;
+  window.__tracks = () => CONFIG.tracks;   // แชทมี CONFIG ของตัวเองซ้อนอยู่ ต้องอ่านผ่านตรงนี้
 
   (() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -3878,7 +3879,7 @@
       song && "เพลงในเว็บ: " + song + (t("m-artist") ? " - " + t("m-artist") : "") + (p && p.classList.contains("paused") ? " (หยุดอยู่)" : " (กำลังเล่น)"),
       t("th-sub") && "ธีมตอนนี้: " + t("th-sub"),
       sp ? "ตอนนี้เว็บแสดงเพลงจาก Spotify ของ fim อยู่ จึงสั่งเปลี่ยนเพลงด้วย [[track:ID]] ไม่ได้"
-         : "เพลงที่มีในเว็บ (ใช้กับ [[track:ID]]): " + CONFIG.tracks.map(x => x.id + "=" + x.title + (x.artist ? " - " + x.artist : "")).join(", "),
+         : "เพลงที่มีในเว็บ (ใช้กับ [[track:ID]]): " + (window.__tracks ? window.__tracks() : []).map(x => x.id + "=" + x.title + (x.artist ? " - " + x.artist : "")).join(", "),
     ].filter(Boolean).join("\n");
   }
 
