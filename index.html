@@ -3197,6 +3197,26 @@
     { ph: 3.1, sp: .8, sc: .8, pal: mk(12, k => [[240, 190, 70], [250, 214, 110], [232, 160, 50]][k % 3]) }];
   const ROCKET = ["PP.........", "P.WWWWWW...", "PWWWWWWWWP.", "FPWWWCWWWWP", "PWWWWWWWWP.", "P.WWWWWW...", "PP........."];
   const RC = { P: [236, 100, 170], W: [228, 222, 242], C: [60, 190, 210], F: [244, 170, 50] };
+  /* ---------- Miles Morales: sprite + helpers ---------- */
+  const MILES = [      // 12 x 14 cells: K suit, R red, W lens. Hand (top right) grips the web line.
+    "..........K.", "..........K.", "..KKKKK..K..", "..KWKWK.K...", "..KKKKK.K...", "..KKKKKKK...", ".KKKRRKKK...",
+    "KK.KRRKK....", "K..KKRKK....", "...KKKKK....", "..KK..KK....", ".KK....KK...", "KR.....KR...", "R.......R..."];
+  const MC = { K: [24, 24, 34], R: [235, 40, 60], W: [245, 245, 250] }, MFAR = { K: [34, 16, 52], R: [150, 32, 64], W: [190, 160, 200] };
+  const MB = { c: null, k: "" };   // cached halftone + corner webs (rebuilt only when the canvas size changes)
+  const ln = (x0, y0, x1, y1, c, a, k) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.6) + 1; for (let q = 0; q <= n; q++) P(x0 + (x1 - x0) * q / n, y0 + (y1 - y0) * q / n, c, a, k); };
+  const spr = (ox, oy, flip, sc, pal, a, tint) => {
+    const w = Math.ceil(12 * sc), h = Math.ceil(14 * sc);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const sx = Math.min(11, Math.floor(i / sc)), sy = Math.min(13, Math.floor(j / sc)), ch = MILES[sy][flip ? 11 - sx : sx];
+      if (ch !== ".") P(ox + i, oy + j, tint || pal[ch], a, ch === "W" ? 5 : ch === "R" ? 8 : 2);
+    }
+  };
+  // one web-swing: a pendulum whose anchor sits above the screen; the hero crosses the whole width and is lowest in the middle
+  const swing = (tt, per, off, lowY, R) => {
+    const u = ((((tt + off) % per) + per) % per) / per, th0 = Math.asin(Math.min(.97, (cols / 2 + 12) / R)), th = -th0 * Math.cos(Math.PI * u), ax = cols / 2, ay = lowY - R;
+    return { x: ax + R * Math.sin(th), y: ay + R * Math.cos(th), ax, ay, flip: u > .5 };
+  };
+  const hero = (s, sc, pal, a, tint) => spr(s.x - (s.flip ? 1.5 : 10.5) * sc, s.y, s.flip, sc, pal, a, tint);
   const TH = [
     { id: "moon", n: "Moonlit", prov: "cl", bg: ["#101d58", "#070d2e"], ac: "#e8d49a", dim: 40, ph: "Tell me a bedtime story", sub: "A crescent moon, drifting clouds, ...", pv: "linear-gradient(#0f1c55,#050a24)", d: "#f3c26b", grid: "255,255,255",
       fn(t) { const mx = cols * .76, my = rows * .3 + Math.sin(t * .25) * .6, r = Math.max(5, rows * .21);
@@ -3245,6 +3265,58 @@
         const rx = (t * 2.4 + cols * .08) % (cols + 26) - 13, ry = rows * .2 + Math.sin(t * .8) * 1.2; GW(rx + 6, ry + 3, 7, [255, 170, 60], .24);
         ROCKET.forEach((s, y) => [...s].forEach((ch, x) => { if (ch === ".") return; let a = .97; if (ch === "F") a = .55 + .4 * Math.sin(t * 14); P(rx + x, ry + y, RC[ch], a, ch === "C" ? 5 : undefined); }));
         stars(t, 110, .004); } },
+    { id: "miles", n: "Miles Morales", prov: "cl", bg: ["#2a0a46", "#0c0212"], ac: "#ff2e4a", dim: 35, ph: "Take the leap of faith", sub: "Miles swinging across a neon Brooklyn night", pv: "linear-gradient(#3a0d5c,#0c0212)", d: "#ff2e4a", grid: "255,70,120",
+      bgx(g2, W, H, t, a) {
+        const key = W + "x" + H;
+        if (!MB.c || MB.k !== key) {
+          const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+          const sp = Math.max(12, Math.min(60, W / 34));
+          for (let j = 0; j * sp * .87 < H + sp; j++) for (let i = 0; i * sp < W + sp; i++) {                 // comic halftone, dots grow toward the bottom
+            const px = i * sp + (j % 2) * sp / 2, py = j * sp * .87, rad = sp * .5 * Math.pow(Math.max(0, py / H - .35) / .65, 1.4);
+            if (rad < .6) continue; x.fillStyle = "rgba(255,50,100,.16)"; x.beginPath(); x.arc(px, py, rad, 0, 6.283); x.fill();
+          }
+          const web = (cx, cy, dir, R) => {                                                                  // spider web in a corner
+            x.strokeStyle = "rgba(255,255,255,.17)"; x.lineWidth = Math.max(1, W / 700);
+            for (let n = 0; n <= 6; n++) { const an = dir + n * Math.PI / 12; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(an) * R, cy + Math.sin(an) * R); x.stroke(); }
+            for (let m = 1; m <= 5; m++) { const r = R * m / 5.2; x.beginPath(); x.moveTo(cx + Math.cos(dir) * r, cy + Math.sin(dir) * r);
+              for (let n = 1; n <= 6; n++) { const a1 = dir + n * Math.PI / 12, a0 = a1 - Math.PI / 24; x.quadraticCurveTo(cx + Math.cos(a0) * r * .88, cy + Math.sin(a0) * r * .88, cx + Math.cos(a1) * r, cy + Math.sin(a1) * r); } x.stroke(); }
+          };
+          web(W, 0, Math.PI / 2, W * .5); web(0, 0, 0, W * .3);
+          const gr = x.createLinearGradient(0, H * .62, 0, H); gr.addColorStop(0, "rgba(255,40,90,0)"); gr.addColorStop(1, "rgba(255,40,90,.3)"); x.fillStyle = gr; x.fillRect(0, H * .62, W, H * .38);   // city glow
+          MB.c = c; MB.k = key;
+        }
+        g2.globalAlpha = a; g2.drawImage(MB.c, 0, 0); g2.globalAlpha = 1;
+      },
+      fn(t) {
+        // crimson moon with a black spider on it (Miles' emblem colours)
+        const mr = Math.max(6, rows * .15), mx = cols * .74, my = rows * .2 + Math.sin(t * .3) * .4, s = mr / 8, bc = [20, 8, 28];
+        GW(mx, my, mr * 2.4, [255, 40, 110], .24); disc(mx, my, mr, [214, 36, 72], .6);
+        disc(mx, my - 2.2 * s, 1.4 * s, bc, .92); disc(mx, my + 1.2 * s, 2.3 * s, bc, .92);
+        for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) { const y0 = my - s + k * s, kx = mx + sd * 4.4 * s, ky = my + (k - 1.5) * 2.6 * s - 1.4 * s;
+          ln(mx + sd * 1.6 * s, y0, kx, ky, bc, .92, 2); ln(kx, ky, mx + sd * 6.8 * s, my + (k - 1.5) * 3.6 * s + 1.6 * s, bc, .92, 2); }
+        stars(t, 45, .0015, "#ffc4d6");
+        // two skyline layers: far purple, near black with blinking windows
+        for (let layer = 0; layer < 2; layer++) {
+          let i0 = -layer * 3, n = layer * 40;
+          while (i0 < cols) {
+            const w = 3 + (hs(n, 11 + layer) * 5 | 0), h = Math.round(rows * (layer ? .08 : .15) + hs(n, 12 + layer) * rows * (layer ? .2 : .22)), top = rows - h;
+            for (let i = 0; i < w; i++) for (let j = top; j < rows; j++) {
+              const win = layer && j >= top + 2 && j < rows - 1 && (j - top) % 2 === 0 && i % 2 === 1 && i < w - 1 && hs(i0 + i, j + n) > .5;
+              if (win) { const q = hs(i0 + i, j + n), c = q < .68 ? [255, 200, 110] : q < .84 ? [90, 220, 255] : [255, 80, 150]; P(i0 + i, j, c, .5 + .45 * (.5 + .5 * Math.sin(t * (.4 + q) + q * 20)), 5); }
+              else P(i0 + i, j, layer ? [16, 8, 28] : [58, 24, 96], layer ? .97 : .8, layer ? 2 : undefined);
+            }
+            if (layer && hs(n, 14) > .75 && Math.sin(t * 3 + n) > 0) P(i0 + (w >> 1), top - 2, [255, 60, 70], .95, 8);   // rooftop beacon
+            i0 += w; n++;
+          }
+        }
+        // the swingers: a small, dim one far away and Miles in front with a cyan/magenta ghost trail
+        const R = Math.max(cols * .9, rows * .6), sc = Math.max(.7, Math.min(1.25, rows / 48));
+        const f = swing(t, 11, 4, rows * .22, R * 1.1); ln(f.ax, f.ay, f.x, f.y, [150, 110, 190], .3, 7); hero(f, sc * .55, MFAR, .8);
+        const m = swing(t, 7, 0, rows * .3, R), g1 = swing(t - .1, 7, 0, rows * .3, R), g2_ = swing(t - .2, 7, 0, rows * .3, R);
+        ln(m.ax, m.ay, m.x, m.y, [235, 235, 245], .55, 7); hero(g2_, sc, MC, .26, [255, 60, 160]); hero(g1, sc, MC, .36, [60, 220, 255]); hero(m, sc, MC, .97);
+        // Spider-Verse glitch: short bursts of cyan / magenta strips
+        if (t % 7 < .25 || t % 11 < .12) { const fr = Math.floor(t * 24); for (let q = 0; q < 4; q++) { const j = (hs(fr, q) * rows) | 0, w = 6 + (hs(fr, q + 9) * cols * .6 | 0), x0 = (hs(fr, q + 5) * Math.max(1, cols - w)) | 0, c = q % 2 ? [60, 220, 255] : [255, 60, 160]; for (let i = 0; i < w; i++) P(x0 + i, j, c, .3, 2); } }
+      } },
     { id: "def", n: "Default", col: 1, def: 1, bg: ["#2c2c2e", "#121213"], ac: "#e08a55", dim: 40, ph: "How can I help you today?", sub: "Default", pv: "linear-gradient(135deg,#3a3a3c,#151516)", d: "#e8884f", grid: "255,255,255" },
     { id: "sunset", n: "Sunset Cloud", col: 1, bg: ["#2d1b4e", "#c85e3a"], ac: "#ff9a5c", dim: 40, ph: "Chase the sunset", sub: "Sunset Cloud", pv: "linear-gradient(135deg,#2d1b4e,#c85e3a)", d: "#ff9a5c", grid: "255,200,160", fn: t => sparse(t, [255, 220, 190], .008) },
     { id: "sak", n: "Sakura", col: 1, bg: ["#f4d6e0", "#b07a9c"], ac: "#e0508c", dim: 55, light: 1, min: .5, ph: "Something soft and pink", sub: "Sakura", pv: "linear-gradient(135deg,#fff,#d9709e)", d: "#ff6fa5", grid: "120,40,90", fn: t => sparse(t, [255, 255, 255], .008) },
