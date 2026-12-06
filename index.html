@@ -1770,11 +1770,14 @@
   audio.addEventListener("pause", () => { if (sp) return; player.classList.add("paused"); $("m-time").textContent = "paused"; });
   function paintTime() {
     if (sp) return;
-    const d = isFinite(audio.duration) ? audio.duration : 0;
-    $("m-prog").style.width = d ? (audio.currentTime / d * 100) + "%" : "0";
+    // ความยาวเพลง: ใช้ของ audio ถ้ามี ไม่งั้นใช้ความยาวจากที่วิเคราะห์เบสไว้ (Safari บางทีรายงานความยาวไม่ครบหลังเปลี่ยนไฟล์)
+    let d = isFinite(audio.duration) ? audio.duration : 0;
+    if (!d && typeof BASS !== "undefined" && BASS.env) d = BASS.env.length / BASS.fps;
+    $("m-prog").style.width = d ? Math.min(100, audio.currentTime / d * 100) + "%" : "0";
     if (!audio.paused) $("m-time").textContent = mmss(audio.currentTime) + (d ? " / " + mmss(d) : "");
   }
   ["timeupdate", "loadedmetadata", "durationchange", "playing", "seeked"].forEach(ev => audio.addEventListener(ev, paintTime));
+  setInterval(() => { if (!document.hidden && !audio.paused) paintTime(); }, 250);   // ไม่พึ่ง event timeupdate อย่างเดียว กันแถบค้างหลังเปลี่ยนเพลง
   // ไฟล์โหลดไม่ได้ (ชื่อไฟล์ไม่ตรง / ยังไม่ได้อัปโหลด) ให้บอกตรงๆ แทนที่จะค้างที่ 00:00
   audio.addEventListener("error", () => { if (!sp) { $("m-time").textContent = "โหลดไฟล์เพลงไม่ได้"; $("m-time").classList.add("err"); } });
   audio.addEventListener("playing", () => $("m-time").classList.remove("err"));
