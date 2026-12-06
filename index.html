@@ -3291,6 +3291,34 @@
   #pet .pet-vbtn.on { background: var(--pet-or); color: var(--pet-deep); }
   #pet .pet-mic.rec { background: #ff3b5c; color: #fff; animation: petRec 1s ease-in-out infinite; }
   @keyframes petRec { 50% { box-shadow: 0 0 0 6px rgba(255,59,92,.28); } }
+
+  /* ---------- ประวัติข้อความ ---------- */
+  #pet .pet-hbtn { position: absolute; right: -12px; top: -10px; z-index: 3; width: 28px; height: 28px; padding: 0; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; color: var(--pet-ink); font-family: inherit;
+    background: rgba(7,9,20,.95); border: 1px solid rgba(124,92,255,.6); box-shadow: 0 4px 12px rgba(2,3,10,.6); transition: transform .15s, border-color .2s; }
+  #pet .pet-hbtn[hidden] { display: none; }
+  #pet .pet-hbtn:active { transform: scale(.9); }
+  #pet .pet-hbtn[aria-expanded="true"] { border-color: var(--pet-or); }
+  #pet .pet-hbtn:focus-visible { outline: 2px solid var(--pet-pu); outline-offset: 2px; }
+  #pet.hist-open .pet-bubble { display: none; }
+  #pet .pet-hist { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 2; width: min(340px, calc(100vw - 28px)); max-height: min(58vh, 460px);
+    display: flex; flex-direction: column; border-radius: 16px; background: rgba(7,9,20,.97); border: 1px solid rgba(124,92,255,.6);
+    box-shadow: 0 10px 30px rgba(2,3,10,.7), 0 0 18px rgba(124,92,255,.22); opacity: 0; visibility: hidden; transform: translateY(6px);
+    transition: opacity .2s, transform .25s, visibility 0s .25s; }
+  #pet .pet-hist.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  #pet .pet-hist-h { display: flex; align-items: center; gap: 6px; padding: 10px 10px 10px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  #pet .pet-hist-h span { flex: 1; font-size: 11px; letter-spacing: .2em; color: var(--pet-or); }
+  #pet .pet-hist-h button { border: 0; border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 11px; cursor: pointer; color: var(--pet-ink); background: rgba(124,92,255,.22); }
+  #pet .pet-hist-h button.warn { background: #ff3b5c; color: #fff; }
+  #pet .pet-hist-b { overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  #pet .pet-hm { max-width: 88%; padding: 7px 10px; border-radius: 12px; font-size: 13px; line-height: 1.55; color: var(--pet-ink); white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; }
+  #pet .pet-hm.u { align-self: flex-end; background: rgba(255,168,74,.16); border: 1px solid rgba(255,168,74,.35); border-bottom-right-radius: 4px; }
+  #pet .pet-hm.m { align-self: flex-start; background: #171a33; border: 1px solid rgba(255,255,255,.1); border-bottom-left-radius: 4px; }
+  #pet .pet-hm time { display: block; margin-top: 3px; font-size: 9px; opacity: .5; }
+  #pet .pet-hm.u time { text-align: right; }
+  #pet .pet-hm a { color: var(--pet-or); }
+  #pet .pet-hday { align-self: center; font-size: 10px; letter-spacing: .15em; color: rgba(242,238,252,.45); padding: 2px 0; }
+  #pet .pet-hempty { text-align: center; font-size: 12px; opacity: .5; padding: 22px 0; }
   #pet .pet-send:focus-visible { outline: 2px solid var(--pet-pu); outline-offset: 2px; }
 
 
@@ -3367,6 +3395,11 @@
     </span></span></span>
     <span class="pet-sh"></span>
   </button>
+  <div class="pet-hist" role="dialog" aria-label="ประวัติข้อความ">
+    <div class="pet-hist-h"><span>ประวัติแชท</span><button type="button" class="pet-hist-c">ล้าง</button><button type="button" class="pet-hist-x" aria-label="ปิดประวัติ">✕</button></div>
+    <div class="pet-hist-b"></div>
+  </div>
+  <button class="pet-hbtn" type="button" aria-label="ดูประวัติข้อความ" title="ประวัติข้อความ" aria-expanded="false" hidden>🕘</button>
 </div>
 
 <script>
@@ -3586,7 +3619,7 @@
       const shown = clean(full);
       if (!shown && !/\[\[/.test(full)) throw new Error("ไม่มีคำตอบ");
       const out = shown || "จัดให้แล้ว ✦";
-      history.push({ role: "model", text: out });
+      history.push({ role: "model", text: out }); logMsg("user", text); logMsg("model", out);
       if (history.length > 40) history.splice(0, history.length - 40);
       busy = false; setHappy();
       streamBubble(out);
@@ -3660,7 +3693,7 @@
   const mic = root.querySelector(".pet-mic"), spk = root.querySelector(".pet-spk");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
   const PLACEHOLDER = input.placeholder, MAX_IDLE = 2;
-  let rec = null, listening = false, convo = false, idleRounds = 0, speakOn = false, userMuted = false, nextT = 0, hinted = false;
+  let rec = null, listening = false, convo = false, idleRounds = 0, speakOn = false, userMuted = false, nextT = 0, hinted = false, watch = 0, diagShown = false, pausedByVoice = false;
   const langBtn = root.querySelector(".pet-lang");
   let recLang = "th-TH"; try { if (localStorage.getItem("pet_lang") === "en-US") recLang = "en-US"; } catch (e) {}   // ภาษาที่ "พูดใส่ไมค์" (กดปุ่ม TH/EN เพื่อสลับ)
   function paintLang() {
@@ -3699,10 +3732,11 @@
   // iOS/Safari ยอมให้อ่านออกเสียงหลังจากมีการอ่านครั้งแรกที่เกิดจากการแตะเท่านั้น -> "ปลดล็อก" ด้วยเสียงว่างตอนแตะครั้งแรก
   let unlocked = false;
   const unlock = () => {
-    if (unlocked || !synth || !window.SpeechSynthesisUtterance) return; unlocked = true;
-    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch (e) {}
+    if (!synth || !window.SpeechSynthesisUtterance) return;
+    try { if (synth.paused) synth.resume(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch (e) {}
   };
-  ["pointerdown", "touchend", "keydown"].forEach(t => document.addEventListener(t, unlock, { passive: true }));
+  const unlockOnce = () => { if (unlocked) return; unlocked = true; unlock(); };
+  ["pointerdown", "touchend", "keydown"].forEach(t => document.addEventListener(t, unlockOnce, { passive: true }));
 
   // ตัด markdown / ลิงก์ / อีโมจิออก ก่อนส่งให้ระบบอ่านออกเสียง
   const speakable = s => s.replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
@@ -3712,23 +3746,40 @@
     clearTimeout(nextT); if (!convo) return;
     nextT = setTimeout(() => { if (convo && !busy && !listening && isOpen) startListen(); }, ms);
   }
+  function diagHint(why) {                                             // เสียงไม่ออก: โชว์ข้อมูลจริงของเครื่องให้เห็นในกรอบคำพูด (ครั้งเดียว)
+    if (diagShown) return; diagShown = true; loadVoices();
+    const th = voices.filter(x => norm(x.lang).startsWith("th")).map(x => x.name);
+    const h = document.createElement("span"); h.className = "sys";
+    h.textContent = "— เสียงไม่ออก (" + why + ") · เบราว์เซอร์เห็นเสียง " + voices.length + " ตัว · เสียงไทย: " + (th.join(", ") || "ไม่พบ") + " · ลองกดปุ่มลำโพงอีกครั้ง —";
+    bubble.appendChild(h);
+  }
   function speak(text) {
     const t = speakOn && synth ? speakable(text) : "";
     if (!t) { nextTurn(1500); return; }                                // ปิดเสียงอยู่: รออ่านคำตอบแป๊บนึงแล้วฟังต่อ
+    loadVoices(); clearTimeout(watch);
+    try { if (synth.paused) synth.resume(); } catch (e) {}
     synth.cancel();
     const u = new SpeechSynthesisUtterance(t.slice(0, 600));
     const lang = detectLang(t), v = voiceFor(lang);
     u.lang = lang; if (v) u.voice = v; u.rate = 1.05; u.pitch = 1.1;
     if (lang === "th-TH" && !v && voices.length && !hinted) {           // เครื่องไม่มีเสียงไทย: บอกวิธีติดตั้งครั้งเดียว
       hinted = true; const h = document.createElement("span"); h.className = "sys";
-      h.textContent = "— เครื่องนี้ยังไม่มีเสียงไทย ติดตั้งในตั้งค่าเสียงของเครื่อง (iPhone/iPad: Settings > Accessibility > Spoken Content > Voices > Thai) —"; bubble.appendChild(h);
+      h.textContent = "— เครื่องนี้ยังไม่มีเสียงไทย ติดตั้งในตั้งค่าเสียงของเครื่อง (iPhone/iPad: Settings > Accessibility > Read & Speak > Voices > Thai) —"; bubble.appendChild(h);
     }
-    u.onstart = () => { root.dataset.talk = "1"; };                    // ปากโมจิขยับตามเสียง
-    u.onend = () => { root.dataset.talk = "0"; nextTurn(450); };        // พูดจบ -> ฟังต่อ (หน่วงนิดหน่อยกันไมค์ได้ยินเสียงตัวเอง)
-    u.onerror = () => { root.dataset.talk = "0"; };
-    synth.speak(u);
+    let started = false;
+    u.onstart = () => { started = true; clearTimeout(watch); root.dataset.talk = "1"; };           // ปากโมจิขยับตามเสียง
+    u.onend = () => { clearTimeout(watch); root.dataset.talk = "0"; nextTurn(450); };               // พูดจบ -> ฟังต่อ (หน่วงนิดหน่อยกันไมค์ได้ยินเสียงตัวเอง)
+    u.onerror = e => {
+      clearTimeout(watch); root.dataset.talk = "0";
+      if (e && (e.error === "interrupted" || e.error === "canceled")) return;                       // ถูกสั่งหยุดเอง ไม่ใช่ข้อผิดพลาด
+      diagHint(e && e.error || "error"); nextTurn(500);
+    };
+    // iOS Safari: ถ้า cancel() แล้ว speak() ทันทีมักถูกกลืน -> รอแป๊บนึงก่อนพูด
+    setTimeout(() => { try { synth.speak(u); } catch (e) { diagHint("speak failed"); nextTurn(500); } }, 80);
+    // watchdog: ถ้า 3.5 วิแล้วยังไม่เริ่มออกเสียง = เสียงไม่ออก -> บอกสาเหตุ และไม่ปล่อยให้โหมดคุยค้าง
+    watch = setTimeout(() => { if (started) return; try { synth.cancel(); } catch (e) {} root.dataset.talk = "0"; diagHint("ไม่เริ่มพูดใน 3.5 วิ"); nextTurn(500); }, 3500);
   }
-  function stopSpeak() { if (synth) synth.cancel(); root.dataset.talk = "0"; }
+  function stopSpeak() { clearTimeout(watch); if (synth) synth.cancel(); root.dataset.talk = "0"; }
 
   function stopListen() { if (rec) { try { rec.stop(); } catch (e) {} } }
   function startListen() {
@@ -3763,13 +3814,73 @@
     };
     try { rec.start(); } catch (e) { convo = false; paintMic(); }
   }
-  function startConvo() { if (!SR || busy) return; convo = true; idleRounds = 0; paintMic(); startListen(); }
-  function endConvo() { convo = false; clearTimeout(nextT); stopListen(); stopSpeak(); paintMic(); }
+  function startConvo() {
+    if (!SR || busy) return; convo = true; idleRounds = 0; unlock();
+    const pl = $("player"); if (pl && !pl.classList.contains("paused")) { pl.click(); pausedByVoice = true; }   // หยุดเพลงระหว่างคุย
+    paintMic(); startListen();
+  }
+  function endConvo() {
+    convo = false; clearTimeout(nextT); stopListen(); stopSpeak(); paintMic();
+    if (pausedByVoice) { pausedByVoice = false; const pl = $("player"); if (pl && pl.classList.contains("paused")) pl.click(); }   // คุยจบ เปิดเพลงต่อ
+  }
 
   mic.addEventListener("click", () => { if (convo || listening) endConvo(); else startConvo(); });
-  spk.addEventListener("click", () => { setSpeak(!speakOn); userMuted = !speakOn; });
+  spk.addEventListener("click", () => {
+    setSpeak(!speakOn); userMuted = !speakOn;
+    if (speakOn) { unlock(); setTimeout(() => speak("เปิดเสียงตอบแล้วนะ"), 120); }                  // ทดสอบเสียงทันทีที่เปิด
+  });
+  pill.addEventListener("submit", unlock);                              // ส่งข้อความ = การแตะจริง ใช้ปลดล็อกเสียงบน iOS
   setSpeak(!!synth && !!window.SpeechSynthesisUtterance);              // เปิดเสียงตอบเป็นค่าเริ่มต้น (กด 🔊 เพื่อปิด)
   paintMic();
+
+  /* ---------- ประวัติข้อความ: กด 🕘 ที่มุมโมจิเพื่อดูแชทย้อนหลัง (เก็บในเครื่องนี้ ปิดเว็บแล้วยังอยู่) ---------- */
+  const HKEY = "pet_chat_log", HMAX = 100;
+  const hist = root.querySelector(".pet-hist"), hbody = root.querySelector(".pet-hist-b"), hbtn = root.querySelector(".pet-hbtn"), hclear = root.querySelector(".pet-hist-c");
+  let log = [], clearT = 0;
+  try { const a = JSON.parse(localStorage.getItem(HKEY) || "[]"); if (Array.isArray(a)) log = a.filter(m => m && (m.role === "user" || m.role === "model") && typeof m.text === "string").slice(-HMAX); } catch (e) {}
+  const saveLog = () => { try { localStorage.setItem(HKEY, JSON.stringify(log)); } catch (e) {} };
+  const histOpen = () => hist.classList.contains("open");
+  const paintHistBtn = () => { hbtn.hidden = !log.length && !histOpen(); };
+  function logMsg(role, text) {
+    log.push({ role, text, t: Date.now() }); if (log.length > HMAX) log.splice(0, log.length - HMAX);
+    saveLog(); paintHistBtn(); if (histOpen()) renderHist();
+  }
+  function renderHist() {
+    hbody.innerHTML = "";
+    if (!log.length) { const e = document.createElement("div"); e.className = "pet-hempty"; e.textContent = "ยังไม่มีข้อความ ลองคุยกับโมจิดูนะ ✦"; hbody.appendChild(e); return; }
+    const today = new Date().toDateString(); let day = "";
+    for (const m of log) {
+      const d = new Date(m.t || Date.now()), dk = d.toDateString();
+      if (dk !== day) {
+        day = dk; const sep = document.createElement("div"); sep.className = "pet-hday";
+        sep.textContent = dk === today ? "วันนี้" : d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }); hbody.appendChild(sep);
+      }
+      const el = document.createElement("div"); el.className = "pet-hm " + (m.role === "user" ? "u" : "m");
+      if (m.role === "user") el.textContent = m.text; else el.innerHTML = md(m.text);
+      const tm = document.createElement("time"); tm.textContent = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }); el.appendChild(tm);
+      hbody.appendChild(el);
+    }
+    hbody.scrollTop = hbody.scrollHeight;
+  }
+  function openHist(on) {
+    hist.classList.toggle("open", on); root.classList.toggle("hist-open", on); hbtn.setAttribute("aria-expanded", on);
+    if (on) { hideBubble(); renderHist(); } else { clearTimeout(clearT); hclear.classList.remove("warn"); hclear.textContent = "ล้าง"; }
+    paintHistBtn();
+  }
+  hbtn.addEventListener("click", () => openHist(!histOpen()));
+  root.querySelector(".pet-hist-x").addEventListener("click", () => openHist(false));
+  hclear.addEventListener("click", () => {                              // กด 2 ครั้งเพื่อยืนยันการล้าง
+    if (!log.length) return;
+    if (!hclear.classList.contains("warn")) {
+      hclear.classList.add("warn"); hclear.textContent = "ล้างจริงนะ?";
+      clearT = setTimeout(() => { hclear.classList.remove("warn"); hclear.textContent = "ล้าง"; }, 3000); return;
+    }
+    clearTimeout(clearT); hclear.classList.remove("warn"); hclear.textContent = "ล้าง";
+    log = []; saveLog(); renderHist(); paintHistBtn();
+  });
+  document.addEventListener("pointerdown", e => { if (histOpen() && !root.contains(e.target)) openHist(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && histOpen()) openHist(false); });
+  paintHistBtn();
 
   /* ---------- เริ่มทำงาน ---------- */
   function start() {
