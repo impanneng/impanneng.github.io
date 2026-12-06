@@ -668,6 +668,7 @@
   .hud-chips span, .chip { font-family: "Silkscreen", monospace; font-size: 9px; letter-spacing: .2em; padding: 6px 10px; border: 1px solid rgba(255,255,255,.08);
     border-radius: 99px; color: var(--muted); background: rgba(255,255,255,.03); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; }
   .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--online); box-shadow: 0 0 8px var(--online); animation: blink 1.4s steps(1) infinite; }
+  .hud-chips #vc[hidden] { display: none; }
   .chip.hot { color: var(--accent); border-color: rgba(255,168,74,.4); }
 
   /* depth layers */
@@ -3268,7 +3269,7 @@
   #pet .pet-dots i:nth-child(3) { animation-delay: .3s; }
 
   /* ---------- แถบพิมพ์จิ๋ว ---------- */
-  #pet .pet-pill { position: absolute; left: 66px; bottom: 14px; width: min(300px, calc(100vw - 170px)); height: 40px;
+  #pet .pet-pill { position: absolute; left: 66px; bottom: 14px; width: min(340px, calc(100vw - 80px)); height: 40px;
     display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 999px; background: rgba(7,9,20,.95);
     border: 1px solid rgba(124,92,255,.6); box-shadow: 0 8px 24px rgba(2,3,10,.65), 0 0 16px rgba(124,92,255,.25);
     opacity: 0; visibility: hidden; transform: translateX(-12px) scaleX(.6); transform-origin: left center;
@@ -3281,6 +3282,14 @@
     font-size: 15px; font-weight: 700; font-family: inherit; transition: transform .15s, opacity .2s; }
   #pet .pet-send:active { transform: scale(.88); }
   #pet .pet-send:disabled { opacity: .4; cursor: default; }
+  #pet .pet-vbtn { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; cursor: pointer; padding: 0; background: rgba(124,92,255,.2); color: var(--pet-ink);
+    font-size: 14px; line-height: 1; font-family: inherit; transition: transform .15s, background .2s, opacity .2s; }
+  #pet .pet-vbtn[hidden] { display: none; }
+  #pet .pet-vbtn:active { transform: scale(.88); }
+  #pet .pet-vbtn:focus-visible { outline: 2px solid var(--pet-pu); outline-offset: 2px; }
+  #pet .pet-vbtn.on { background: var(--pet-or); color: var(--pet-deep); }
+  #pet .pet-mic.rec { background: #ff3b5c; color: #fff; animation: petRec 1s ease-in-out infinite; }
+  @keyframes petRec { 50% { box-shadow: 0 0 0 6px rgba(255,59,92,.28); } }
   #pet .pet-send:focus-visible { outline: 2px solid var(--pet-pu); outline-offset: 2px; }
 
 
@@ -3328,6 +3337,8 @@
   <div class="pet-bubble" role="status" aria-live="polite"></div>
   <form class="pet-pill" autocomplete="off">
     <input class="pet-in" type="text" maxlength="500" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="คุยกับโมจิ..." aria-label="พิมพ์ข้อความถึงผู้ช่วย" enterkeyhint="send">
+    <button class="pet-vbtn pet-mic" type="button" aria-label="พูดคุยด้วยเสียง" title="พูดคุยด้วยเสียง">🎤</button>
+    <button class="pet-vbtn pet-spk" type="button" aria-label="เปิดเสียงตอบ" aria-pressed="false" title="เปิด/ปิดเสียงตอบ">🔇</button>
     <button class="pet-send" type="submit" aria-label="ส่งข้อความ" disabled>↑</button>
   </form>
   <button class="pet-btn" type="button" aria-label="คุยกับผู้ช่วย AI" aria-expanded="false">
@@ -3556,7 +3567,7 @@
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy) return;
-    input.value = ""; send.disabled = true; root.dataset.typing = "0";
+    stopSpeak(); input.value = ""; send.disabled = true; root.dataset.typing = "0";
     busy = true; setState("thinking"); showThinking();
     history.push({ role: "user", text });
     ctrl = new AbortController();
@@ -3579,6 +3590,7 @@
       runCommands(full).forEach(t => { const s = document.createElement("span"); s.className = "sys"; s.textContent = "— " + t + " —"; bubble.appendChild(s); });
       root.dataset.talk = "0"; clearTimeout(hideTimer);
       hideTimer = setTimeout(hideBubble, Math.min(14000, Math.max(5000, out.length * 80)));
+      speak(out);
     } catch (err) {
       busy = false; root.dataset.talk = "0";
       if (history.length && history[history.length - 1].role === "user") history.pop();
@@ -3639,6 +3651,74 @@
   input.addEventListener("compositionend", () => { composing = false; });
   input.addEventListener("keydown", e => { if (e.key === "Enter" && (e.isComposing || composing || e.keyCode === 229)) e.preventDefault(); });
 
+  /* ---------- แชทด้วยเสียง: พูดใส่ไมค์ (Web Speech API) + ให้โมจิอ่านคำตอบออกเสียง ---------- */
+  const mic = root.querySelector(".pet-mic"), spk = root.querySelector(".pet-spk");
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
+  const VOICE_LANG = "th-TH", PLACEHOLDER = input.placeholder;
+  let rec = null, listening = false, speakOn = false, userMuted = false, thVoice = null;
+  if (!SR) mic.hidden = true;
+  if (!synth || !window.SpeechSynthesisUtterance) spk.hidden = true;
+
+  function setSpeak(on) {
+    speakOn = on; spk.classList.toggle("on", on); spk.textContent = on ? "🔊" : "🔇";
+    spk.setAttribute("aria-pressed", on); spk.setAttribute("aria-label", on ? "ปิดเสียงตอบ" : "เปิดเสียงตอบ");
+    if (!on) stopSpeak();
+  }
+  function pickVoice() { if (synth) thVoice = synth.getVoices().find(v => /^th/i.test(v.lang)) || null; }
+  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
+
+  // ตัด markdown / ลิงก์ / อีโมจิออก ก่อนส่งให้ระบบอ่านออกเสียง
+  const speakable = s => s.replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
+    .replace(/[`*_#>~•]/g, " ").replace(/[\p{Extended_Pictographic}\u200d\uFE0F✦✧♪]/gu, " ").replace(/\s+/g, " ").trim();
+  function speak(text) {
+    if (!speakOn || !synth) return;
+    const t = speakable(text); if (!t) return;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(t.slice(0, 600));
+    u.lang = VOICE_LANG; if (thVoice) u.voice = thVoice; u.rate = 1.05; u.pitch = 1.15;
+    u.onstart = () => { root.dataset.talk = "1"; };                      // ปากโมจิขยับตามเสียง
+    u.onend = u.onerror = () => { root.dataset.talk = "0"; };
+    synth.speak(u);
+  }
+  function stopSpeak() { if (synth) synth.cancel(); root.dataset.talk = "0"; }
+
+  function stopListen() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  function startListen() {
+    if (!SR || busy || listening) return;
+    stopSpeak(); hideBubble();
+    rec = new SR(); rec.lang = VOICE_LANG; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let finalText = "";
+    rec.onstart = () => {
+      listening = true; mic.classList.add("rec"); mic.setAttribute("aria-label", "หยุดฟัง");
+      input.placeholder = "กำลังฟัง... พูดได้เลย"; setState("listening");
+    };
+    rec.onresult = e => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+      input.value = fixText(finalText + interim).trim(); send.disabled = !input.value;
+    };
+    rec.onerror = e => {
+      const msg = { "not-allowed": "ต้องอนุญาตให้ใช้ไมโครโฟนก่อนนะ 🎤", "service-not-allowed": "ต้องอนุญาตให้ใช้ไมโครโฟนก่อนนะ 🎤",
+        "no-speech": "ไม่ได้ยินเสียงเลย ลองใหม่นะ", "audio-capture": "หาไมโครโฟนไม่เจอ", "network": "เน็ตมีปัญหา ฟังไม่สำเร็จ" }[e.error];
+      if (msg) showBubble(msg, { type: false, hold: 5000 });
+      else if (e.error !== "aborted") showBubble("ฟังไม่สำเร็จ (" + e.error + ")", { type: false, hold: 4000 });
+    };
+    rec.onend = () => {
+      listening = false; mic.classList.remove("rec"); mic.setAttribute("aria-label", "พูดคุยด้วยเสียง"); input.placeholder = PLACEHOLDER;
+      if (!busy) setState(isOpen ? "listening" : "idle");
+      if (finalText.trim() && input.value.trim()) {                       // พูดจบ -> ส่งเอง แล้วให้โมจิตอบเป็นเสียง
+        if (!userMuted) setSpeak(true);
+        if (pill.requestSubmit) pill.requestSubmit(); else send.click();
+      }
+    };
+    try { rec.start(); } catch (e) {}
+  }
+  mic.addEventListener("click", () => (listening ? stopListen() : startListen()));
+  spk.addEventListener("click", () => { setSpeak(!speakOn); userMuted = !speakOn; });
+  btn.addEventListener("click", () => { if (!isOpen) { stopListen(); stopSpeak(); } });                          // ปิดช่องแชท = หยุดฟัง/หยุดพูด
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { stopListen(); stopSpeak(); } });
+  setSpeak(false);
+
   /* ---------- เริ่มทำงาน ---------- */
   function start() {
     root.hidden = false;
@@ -3693,16 +3773,23 @@ header h1.egg .fl { animation: fimBob 2.4s ease-in-out infinite, eggColor 1s lin
 @media (prefers-reduced-motion: reduce) { .egg-spark { display: none; } header h1.egg .fl, .logo.egg span { animation: none; } }
 </style>
 <script>
-/* ====== unique visitor counter (counts once per browser, after clicking "enter") ====== */
+/* ====== unique visitor counter (counts once per browser, after clicking "enter") ======
+   Uses CounterAPI v2 (v1 was shut down on 2026-08-07, which is why the old counter vanished).
+   SETUP: sign up at https://counterapi.dev/signup, then put your workspace slug below.
+   API_KEY is optional: leave it "" if your counter is public and works without a key. */
 (() => {
-  const NS = "impanneng-xyz", KEY = "visitors", chip = document.getElementById("vc"), url = `https://api.counterapi.dev/v1/${NS}/${KEY}`;
+  const WORKSPACE = "YOUR_WORKSPACE", NAME = "visitors", API_KEY = "";
+  const chip = document.getElementById("vc"), base = `https://api.counterapi.dev/v2/${WORKSPACE}/${NAME}`;
+  if (WORKSPACE === "YOUR_WORKSPACE") { console.warn("[visitor counter] set WORKSPACE to your counterapi.dev workspace slug"); return; }
+  const headers = API_KEY ? { Authorization: "Bearer " + API_KEY } : {};
   let seen = null; try { seen = localStorage.getItem("vc_seen"); } catch (e) {}
+  const num = d => { const x = d && (d.data || d), n = x && (x.up_count ?? x.value ?? x.count); return typeof n === "number" ? n : null; };
   const go = () => {
-    fetch(url + (seen ? "" : "/up")).then(r => r.json()).then(d => {
-      if (!d || typeof d.count !== "number") return;
+    fetch(base + (seen ? "" : "/up"), { headers }).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(d => {
+      const n = num(d); if (n === null) throw new Error("unexpected response");
       if (!seen) try { localStorage.setItem("vc_seen", "1"); } catch (e) {}
-      chip.innerHTML = '<span class="pulse"></span>' + d.count.toLocaleString() + " visitors"; chip.hidden = false;
-    }).catch(() => {});
+      chip.innerHTML = '<span class="pulse"></span>' + n.toLocaleString() + " visitors"; chip.hidden = false;
+    }).catch(err => console.warn("[visitor counter]", err.message));
   };
   if (document.body.classList.contains("in")) go();
   else new MutationObserver((_, o) => { if (document.body.classList.contains("in")) { o.disconnect(); go(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
