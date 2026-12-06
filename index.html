@@ -3285,6 +3285,7 @@
   #pet .pet-vbtn { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; cursor: pointer; padding: 0; background: rgba(124,92,255,.2); color: var(--pet-ink);
     font-size: 14px; line-height: 1; font-family: inherit; transition: transform .15s, background .2s, opacity .2s; }
   #pet .pet-vbtn[hidden] { display: none; }
+  #pet .pet-lang { font-size: 10px; font-weight: 700; letter-spacing: 0; }
   #pet .pet-vbtn:active { transform: scale(.88); }
   #pet .pet-vbtn:focus-visible { outline: 2px solid var(--pet-pu); outline-offset: 2px; }
   #pet .pet-vbtn.on { background: var(--pet-or); color: var(--pet-deep); }
@@ -3337,6 +3338,7 @@
   <div class="pet-bubble" role="status" aria-live="polite"></div>
   <form class="pet-pill" autocomplete="off">
     <input class="pet-in" type="text" maxlength="500" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="คุยกับโมจิ..." aria-label="พิมพ์ข้อความถึงผู้ช่วย" enterkeyhint="send">
+    <button class="pet-vbtn pet-lang" type="button" aria-label="ภาษาที่พูด" title="ภาษาที่พูด">TH</button>
     <button class="pet-vbtn pet-mic" type="button" aria-label="พูดคุยด้วยเสียง" title="พูดคุยด้วยเสียง">🎤</button>
     <button class="pet-vbtn pet-spk" type="button" aria-label="เปิดเสียงตอบ" aria-pressed="false" title="เปิด/ปิดเสียงตอบ">🔇</button>
     <button class="pet-send" type="submit" aria-label="ส่งข้อความ" disabled>↑</button>
@@ -3657,9 +3659,17 @@
      หยุดเมื่อ: กด 🎤 อีกครั้ง / ปิดช่องแชท / เงียบเกิน 2 รอบติด / ไมค์หรือเน็ตมีปัญหา */
   const mic = root.querySelector(".pet-mic"), spk = root.querySelector(".pet-spk");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
-  const VOICE_LANG = "th-TH", PLACEHOLDER = input.placeholder, MAX_IDLE = 2;
-  let rec = null, listening = false, convo = false, idleRounds = 0, speakOn = false, userMuted = false, thVoice = null, nextT = 0;
-  if (!SR) mic.hidden = true;
+  const PLACEHOLDER = input.placeholder, MAX_IDLE = 2;
+  let rec = null, listening = false, convo = false, idleRounds = 0, speakOn = false, userMuted = false, nextT = 0, hinted = false;
+  const langBtn = root.querySelector(".pet-lang");
+  let recLang = "th-TH"; try { if (localStorage.getItem("pet_lang") === "en-US") recLang = "en-US"; } catch (e) {}   // ภาษาที่ "พูดใส่ไมค์" (กดปุ่ม TH/EN เพื่อสลับ)
+  function paintLang() {
+    const en = recLang === "en-US"; langBtn.textContent = en ? "EN" : "TH";
+    const t = "ภาษาที่พูด: " + (en ? "อังกฤษ" : "ไทย") + " (กดเพื่อสลับ)"; langBtn.title = t; langBtn.setAttribute("aria-label", t);
+  }
+  langBtn.addEventListener("click", () => { recLang = recLang === "th-TH" ? "en-US" : "th-TH"; try { localStorage.setItem("pet_lang", recLang); } catch (e) {} paintLang(); });
+  paintLang();
+  if (!SR) { mic.hidden = true; langBtn.hidden = true; }
   if (!synth || !window.SpeechSynthesisUtterance) spk.hidden = true;
 
   function paintMic() {
@@ -3672,8 +3682,19 @@
     spk.setAttribute("aria-pressed", on); spk.setAttribute("aria-label", on ? "ปิดเสียงตอบ" : "เปิดเสียงตอบ");
     if (!on) stopSpeak();
   }
-  function pickVoice() { if (synth) thVoice = synth.getVoices().find(v => /^th/i.test(v.lang)) || null; }
-  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
+  let voices = [];
+  const loadVoices = () => { if (synth) voices = synth.getVoices(); };
+  if (synth) { loadVoices(); if (synth.addEventListener) synth.addEventListener("voiceschanged", loadVoices); }
+  const norm = l => String(l || "").toLowerCase().replace("_", "-"), quality = v => (/premium|enhanced|siri|neural|natural|online/i.test(v.name) ? 1 : 0);
+  function voiceFor(lang) {                                           // เสียงที่ตรงภาษา และเลือกตัวคุณภาพสูงก่อน
+    const l = norm(lang), m = voices.filter(v => norm(v.lang).startsWith(l.slice(0, 2)));
+    const pool = m.filter(v => norm(v.lang) === l); const use = pool.length ? pool : m;
+    return use.slice().sort((a, b) => quality(b) - quality(a))[0] || null;
+  }
+  function detectLang(t) {                                            // ดูจากข้อความที่จะอ่าน: ไทยเยอะ = เสียงไทย ไม่งั้นใช้เสียงอังกฤษ
+    const th = (t.match(/[\u0E00-\u0E7F]/g) || []).length, en = (t.match(/[A-Za-z]/g) || []).length;
+    return th >= en ? "th-TH" : (/^en/i.test(navigator.language || "") ? navigator.language : "en-US");
+  }
 
   // iOS/Safari ยอมให้อ่านออกเสียงหลังจากมีการอ่านครั้งแรกที่เกิดจากการแตะเท่านั้น -> "ปลดล็อก" ด้วยเสียงว่างตอนแตะครั้งแรก
   let unlocked = false;
@@ -3696,7 +3717,12 @@
     if (!t) { nextTurn(1500); return; }                                // ปิดเสียงอยู่: รออ่านคำตอบแป๊บนึงแล้วฟังต่อ
     synth.cancel();
     const u = new SpeechSynthesisUtterance(t.slice(0, 600));
-    u.lang = VOICE_LANG; if (thVoice) u.voice = thVoice; u.rate = 1.05; u.pitch = 1.15;
+    const lang = detectLang(t), v = voiceFor(lang);
+    u.lang = lang; if (v) u.voice = v; u.rate = 1.05; u.pitch = 1.1;
+    if (lang === "th-TH" && !v && voices.length && !hinted) {           // เครื่องไม่มีเสียงไทย: บอกวิธีติดตั้งครั้งเดียว
+      hinted = true; const h = document.createElement("span"); h.className = "sys";
+      h.textContent = "— เครื่องนี้ยังไม่มีเสียงไทย ติดตั้งในตั้งค่าเสียงของเครื่อง (iPhone/iPad: Settings > Accessibility > Spoken Content > Voices > Thai) —"; bubble.appendChild(h);
+    }
     u.onstart = () => { root.dataset.talk = "1"; };                    // ปากโมจิขยับตามเสียง
     u.onend = () => { root.dataset.talk = "0"; nextTurn(450); };        // พูดจบ -> ฟังต่อ (หน่วงนิดหน่อยกันไมค์ได้ยินเสียงตัวเอง)
     u.onerror = () => { root.dataset.talk = "0"; };
@@ -3708,7 +3734,7 @@
   function startListen() {
     if (!SR || busy || listening) return;
     clearTimeout(nextT); stopSpeak(); hideBubble();
-    rec = new SR(); rec.lang = VOICE_LANG; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec = new SR(); rec.lang = recLang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     let finalText = "", fatal = false;
     rec.onstart = () => { listening = true; paintMic(); input.placeholder = "กำลังฟัง... พูดได้เลย"; setState("listening"); };
     rec.onresult = e => {
