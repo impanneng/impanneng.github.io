@@ -1707,6 +1707,25 @@
   const mmss = t => pad(Math.floor(t / 60)) + ":" + pad(Math.floor(t % 60));
   const audio = new Audio();
   audio.loop = true; audio.volume = +$("vol").value;
+  /* iOS Safari ignores audio.volume (it is read-only and always 1), so the volume slider did nothing on iPhones.
+     There the sound is routed through a Web Audio GainNode instead; audio.volume keeps working for the rest of the code. */
+  (() => {
+    const probe = new Audio(); probe.volume = .5;
+    if (probe.volume === .5) return;                                   // normal browsers: audio.volume works
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    let v = +$("vol").value, ctx = null, gain = null, linked = false;
+    Object.defineProperty(audio, "volume", { configurable: true, get: () => v, set: x => { v = Math.min(1, Math.max(0, +x || 0)); if (gain) gain.gain.value = v; } });
+    const link = () => {                                               // only take over the sound once the context is really running, otherwise it would be silent
+      if (linked || !ctx || ctx.state !== "running") return;
+      try { const src = ctx.createMediaElementSource(audio); gain = ctx.createGain(); gain.gain.value = v; src.connect(gain); gain.connect(ctx.destination); linked = true; } catch (e) {}
+    };
+    const hook = () => {
+      if (linked) return;
+      try { if (!ctx) ctx = new AC(); if (ctx.state === "running") link(); else { const r = ctx.resume(); r && r.then ? r.then(link, () => {}) : link(); } } catch (e) {}
+    };
+    ["touchend", "pointerup", "click", "keydown"].forEach(ev => document.addEventListener(ev, hook, { capture: true, passive: true }));
+    audio.addEventListener("play", hook); audio.addEventListener("playing", hook);
+  })();
   if (CONFIG.music.src) audio.src = CONFIG.music.src;
   $("m-title").textContent = CONFIG.music.title;
   $("m-artist").textContent = CONFIG.music.artist;
