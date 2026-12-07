@@ -3727,6 +3727,7 @@
   const wake = () => { if (!raf && body.classList.contains("in") && !document.hidden && !reduce) { lastT = performance.now(); raf = requestAnimationFrame(loop); } };
   const sleep = () => { cancelAnimationFrame(raf); raf = 0; };
   function apply() {
+    body.dataset.th = cur.id; document.dispatchEvent(new CustomEvent("themechange", { detail: cur.id }));   // tells the snow effect which theme is active
     applyFont(); root.classList.toggle("lg", S.glass !== "off"); lgSync(); body.classList.toggle("wallon", !cur.def); dim.style.opacity = cur.def ? 0 : Math.max(S.dim / 100, cur.min || 0);
     cur.def ? root.style.removeProperty("--accent") : root.style.setProperty("--accent", cur.ac);
     if (cur.def && typeof PRISM !== "undefined") PRISM.start();
@@ -5017,6 +5018,208 @@ header h1.egg .fl { animation: fimBob 2.4s ease-in-out infinite, eggColor 1s lin
   }
   track(document.querySelector("header h1"), ".fl", 6000);
   track(document.querySelector(".logo"), "span", 15000);
+})();
+</script>
+<style>
+  /* ASCII snow: falls over the page and piles on the tiles (Snow Cabin theme) */
+  #snowfx { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 30; pointer-events: none; }
+  /* the piles live INSIDE the card, so the browser scrolls them together with the tiles (no lag) */
+  #snowpile { position: absolute; left: 0; top: -40px; width: 100%; height: calc(100% + 40px); z-index: 5; pointer-events: none; }
+</style>
+<script>
+/* ====== SNOW FX: ASCII snow falls and piles up on the card tiles while the "Snow Cabin" theme is active.
+   Switch to any other theme and the piles melt away (with a few drips); switch back and it snows again. ====== */
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const body = document.body, root = document.documentElement;
+  const cv = document.createElement("canvas"); cv.id = "snowfx"; cv.setAttribute("aria-hidden", "true"); body.appendChild(cv);
+  const g = cv.getContext("2d");                                                          // fixed layer: only the falling flakes
+  const card = document.querySelector(".card");
+  const pc = document.createElement("canvas"); pc.id = "snowpile"; pc.setAttribute("aria-hidden", "true"); card.appendChild(pc);
+  const p = pc.getContext("2d");                                                         // layer inside the card: piles, twinkles, drips
+  let CL = 0, CT = 0, PW = 0, PH = 0;
+  const lite = () => root.classList.contains("lite");
+  const rnd = Math.random, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const hs = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const FAM = 'Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';   // system mono fonts: no ligatures, so every character keeps its own cell
+  const TOPC = [".", "o", "+", "*"], INT = "#@%#@&#@";                                  // top-of-pile glyphs by fill amount, and the dense inside of the pile
+  const CLS = [ { c: "*", dz: 4, a: 1,   vy: [95, 135], sw: [10, 24] },                 // big, fast flakes
+                { c: "*", dz: 0, a: .85, vy: [62, 92],  sw: [8, 18] },
+                { c: ".", dz: 1, a: .65, vy: [34, 56],  sw: [5, 12] } ];                // small, slow flakes
+  const GROW = [1, .55, .25];                                                           // how much one landed flake adds to the column and its neighbours
+
+  let W = 0, H = 0, dpr = 1, fs = 11, cw = 6.6, ch = 11, raf = 0, last = 0, T = 0;
+  let snowing = false, melt = 0, fade = 0, pv = 1, wet = 0, wasSw = false, anyPile = false;
+  const flakes = [], drops = []; let surfs = [];
+
+  function mkFlake(i, N) {
+    const cls = i < N * .22 ? 0 : i < N * .58 ? 1 : 2, C = CLS[cls];
+    return { cls, x: rnd() * W, y: -rnd() * H * .35 - 5, vy: C.vy[0] + rnd() * (C.vy[1] - C.vy[0]), sw: C.sw[0] + rnd() * (C.sw[1] - C.sw[0]), sp: .6 + rnd() * 1.2, ph: rnd() * 6.28, pm: 0 };
+  }
+  function respawn(f) { f.x = rnd() * W; f.y = -8 - rnd() * 30; f.pm = 0; }
+  function seed() { for (const f of flakes) { respawn(f); f.y = -rnd() * H * .35 - 5; } }
+
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 2); W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); PW = 0;
+    fs = W < 640 ? 10 : 11; g.font = `700 ${fs}px ${FAM}`; cw = g.measureText("M").width || fs * .6; ch = fs;
+    const N = Math.round(clamp(W * H / 6500, 60, 200) * (lite() ? .5 : 1));
+    flakes.length = 0; for (let i = 0; i < N; i++) { const f = mkFlake(i, N); if (snowing) f.y = rnd() * H; flakes.push(f); }
+  }
+
+  /* ---- surfaces: the top edge of every card tile carries a pile of snow (one height per character column) ---- */
+  function collect() {
+    const els = Array.from(document.querySelectorAll(".card > .tile"));
+    surfs = els.map((el, i) => surfs.find(s => s.el === el) || {
+      el, id: i + 1, bit: 1 << i, ph: hs(i, 5) * 6.28,
+      max: el.classList.contains("hero") || el.classList.contains("time") ? 1.9 : 2.3 + .8 * hs(i, 3),   // top row of tiles stays a bit lower so it never covers the logo bar
+      n: 0, h: new Float32Array(0), tmp: null, cap: null, md: null, mr: null, l: 0, r: 0, t: 0, off: 0, vis: false });
+  }
+  function realloc(s, n) {
+    const old = s.h, on = s.n, h = new Float32Array(n);
+    if (on) for (let i = 0; i < n; i++) h[i] = old[Math.min(on - 1, Math.round(i * (on - 1) / Math.max(1, n - 1)))];
+    s.h = h; s.n = n; s.tmp = new Float32Array(n); s.cap = new Float32Array(n); s.md = new Float32Array(n); s.mr = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const edge = .22 + .78 * smooth(Math.min(i, n - 1 - i) / 6);                                        // thin near the rounded corners
+      s.cap[i] = s.max * edge * (.8 + .2 * Math.sin(i * .31 + s.ph) * Math.sin(i * .113 + s.ph * 2.3));   // lumpy drift shape
+      s.md[i] = 3 * (.5 + .5 * Math.sin(i * .17 + s.ph * 3)) + 1.5 * hs(i, s.id);                         // when this column starts to melt (s)
+      s.mr[i] = .3 + .22 * hs(i + 7, s.id);                                                                // how fast it melts (cells / s)
+    }
+  }
+  function measure() {
+    const cr = card.getBoundingClientRect(); CL = cr.left; CT = cr.top;
+    const w = Math.round(cr.width), h = Math.round(cr.height) + 40;
+    if (w !== PW || h !== PH) { PW = w; PH = h; pc.width = Math.round(w * dpr); pc.height = Math.round(h * dpr); }
+    for (const s of surfs) {
+      const r = s.el.getBoundingClientRect();
+      s.vis = r.width > 60 && r.height > 30 && r.bottom > -30 && r.top < H + 30;
+      if (!s.vis) continue;
+      s.l = r.left; s.r = r.right; s.t = r.top;
+      const n = Math.max(10, Math.floor(r.width / cw) - 2);
+      if (n !== s.n) realloc(s, n);
+      s.off = (r.width - n * cw) / 2;
+    }
+  }
+  function land(s, c) {
+    for (let d = -2; d <= 2; d++) { const i = c + d; if (i < 0 || i >= s.n) continue; s.h[i] = Math.min(s.cap[i], s.h[i] + GROW[Math.abs(d)]); }
+  }
+
+  /* ---- simulation ---- */
+  function flakesStep(dt, canLand) {
+    for (const f of flakes) {
+      f.y += f.vy * dt; f.x += (6 + Math.sin(T * f.sp + f.ph) * f.sw) * dt;
+      if (f.x > W + 12) f.x -= W + 24; else if (f.x < -12) f.x += W + 24;
+      if (f.y > H + 12) { if (snowing) respawn(f); continue; }
+      if (!canLand || f.y < 0) continue;
+      for (const s of surfs) {
+        if (!s.vis || !s.n || (f.pm & s.bit)) continue;
+        const c = Math.floor((f.x - s.l - s.off) / cw); if (c < 0 || c >= s.n) continue;
+        if (f.y < s.t + 3 - s.h[c] * ch || f.y > s.t + 12) continue;          // not at the snow surface yet (or already past it)
+        f.pm |= s.bit;                                                         // decide once per tile
+        if (s.h[c] >= s.cap[c] - .05) continue;                                // this spot is full: the flake drifts on
+        let nb = 0;                                                            // tiles further down that could still catch it: share the flakes evenly
+        for (const o of surfs) {
+          if (o === s || !o.vis || !o.n || o.t <= s.t || (f.pm & o.bit)) continue;
+          const k = Math.floor((f.x - o.l - o.off) / cw); if (k >= 0 && k < o.n && o.h[k] < o.cap[k] - .05) nb++;
+        }
+        if (rnd() < 1 / (nb + 1)) { land(s, c); respawn(f); break; }
+      }
+    }
+  }
+  function pileStep(s, dt) {
+    const n = s.n; if (!n) return;
+    const h = s.h, t = s.tmp, k = Math.min(.45, (snowing ? 4 : 1.2) * dt);
+    for (let i = 0; i < n; i++) t[i] = h[i] + k * ((i ? h[i - 1] : h[i]) + (i < n - 1 ? h[i + 1] : h[i]) - 2 * h[i]);   // snow settles into a smooth mound
+    for (let i = 0; i < n; i++) {
+      let v = t[i];
+      if (!snowing && melt > s.md[i]) v -= s.mr[i] * dt;                                                                 // melting
+      if (v > s.cap[i]) v = s.cap[i];
+      h[i] = v < .03 ? 0 : v; if (v >= .03) anyPile = true;
+    }
+    if (!snowing && s.vis && drops.length < 40 && rnd() < dt * 2.4 * n / 85) {                                           // meltwater drips down the card edge
+      for (let q = 0; q < 6; q++) { const c = (rnd() * n) | 0; if (h[c] > .3) { drops.push({ x: s.l + s.off + (c + .5) * cw, y: s.t + 5, vy: 8 + rnd() * 18, run: 0, len: 9 + rnd() * 20, a: .8 }); break; } }
+    }
+  }
+  function step(dt) {
+    const sw = body.classList.contains("swarming");
+    if (sw && !wasSw) for (const s of surfs) s.h.fill(0);                       // the intro is replaying: start with clean tiles
+    wasSw = sw;
+    pv += ((sw ? 0 : 1) - pv) * Math.min(1, dt * 8);
+    fade += ((snowing ? 1 : 0) - fade) * Math.min(1, dt * (snowing ? 2 : 1.6)); if (!snowing && fade < .03) fade = 0;
+    wet += ((snowing ? 0 : 1) - wet) * Math.min(1, dt * (snowing ? 2 : .5));
+    if (!snowing) melt += dt;
+    measure();
+    if (fade > 0) flakesStep(dt, snowing && !sw);
+    anyPile = false; for (const s of surfs) pileStep(s, dt);
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i]; d.vy += 240 * dt; const dy = d.vy * dt; d.y += dy; d.run += dy; d.a = .8 * Math.max(0, 1 - d.run / d.len);
+      if (d.run >= d.len) drops.splice(i, 1);
+    }
+  }
+
+  /* ---- drawing ---- */
+  const rowCol = r => {
+    const b = r === 0 ? [188, 212, 244] : r === 1 ? [214, 231, 252] : [240, 247, 255], k = wet * .55;     // lower rows are shaded, wet snow turns bluish
+    return `rgb(${b[0] + (150 - b[0]) * k | 0},${b[1] + (196 - b[1]) * k | 0},${b[2] + (240 - b[2]) * k | 0})`;
+  };
+  function drawPile(s) {
+    const n = s.n, h = s.h; if (!n) return;
+    let mx = 0; for (let i = 0; i < n; i++) if (h[i] > mx) mx = h[i];
+    if (mx < .05) return;
+    const R = Math.ceil(mx), x0 = s.l + s.off, base = s.t + 3;
+    p.globalAlpha = pv * (.97 - .2 * wet);
+    for (let r = 0; r < R; r++) {
+      let str = "";
+      for (let i = 0; i < n; i++) { const v = h[i] - r; str += v <= .05 ? " " : v >= 1 ? INT[(i * 7 + r * 5 + s.id * 3) % 8] : TOPC[(v * 4) | 0]; }
+      p.fillStyle = rowCol(r); p.fillText(str, x0, base - r * ch);                                    // one fillText per row of the pile
+    }
+    if (wet < .5) {                                                                                    // a few twinkles on the surface
+      p.fillStyle = "#fff";
+      for (let k = 0; k < 3; k++) {
+        const ph = T * .7 + k * .37, q = Math.floor(ph), c = (hs(q + k * 13, s.id) * n) | 0, hh = h[c]; if (hh < .8) continue;
+        p.globalAlpha = Math.sin((ph - q) * Math.PI) * .9 * pv; p.fillText("*", x0 + c * cw, base - Math.max(0, Math.floor(hh - .01)) * ch);
+      }
+    }
+  }
+  function draw() {
+    p.setTransform(1, 0, 0, 1, 0, 0); p.clearRect(0, 0, pc.width, pc.height);
+    p.setTransform(dpr, 0, 0, dpr, -CL * dpr, (40 - CT) * dpr);                    // viewport coordinates -> card-canvas coordinates
+    p.textAlign = "left"; p.textBaseline = "bottom"; p.font = `700 ${fs}px ${FAM}`;
+    if (pv > .02) for (const s of surfs) if (s.vis) drawPile(s);
+    p.textAlign = "center";
+    if (drops.length) { p.fillStyle = "#a5d0ff"; for (const d of drops) { p.globalAlpha = d.a * pv; p.fillText(",", d.x, d.y); } }
+    p.globalAlpha = 1;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (fade > 0) {
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f2f8ff"; let cur = -1;
+      for (const f of flakes) {
+        if (f.y < -12 || f.y > H + 12) continue;
+        if (f.cls !== cur) { cur = f.cls; g.font = `700 ${fs + CLS[cur].dz}px ${FAM}`; g.globalAlpha = fade * CLS[cur].a; }
+        g.fillText(CLS[cur].c, f.x, f.y);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  /* ---- loop + theme hook ---- */
+  const idle = () => !snowing && fade === 0 && !drops.length && !anyPile;
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    if (now - last < (lite() ? 50 : 32)) return;
+    const dt = Math.min(.06, (now - last) / 1000); last = now; T += dt;
+    step(dt); draw();
+    if (idle()) { cancelAnimationFrame(raf); raf = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); p.setTransform(1, 0, 0, 1, 0, 0); p.clearRect(0, 0, pc.width, pc.height); }
+  }
+  function wake() { if (raf || document.hidden || !W) return; last = performance.now(); raf = requestAnimationFrame(loop); }
+  function setOn(on) { if (on !== snowing) { snowing = on; melt = 0; if (on) { collect(); seed(); } } wake(); }
+
+  collect(); size();
+  document.addEventListener("themechange", e => setOn(e.detail === "snow"));                  // fired by the theme picker's apply()
+  addEventListener("resize", () => { size(); wake(); });
+  addEventListener("litechange", () => { size(); wake(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else wake(); });
+  if (body.dataset.th) setOn(body.dataset.th === "snow" && body.classList.contains("in"));
 })();
 </script>
 </body>
