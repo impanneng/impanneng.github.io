@@ -3156,10 +3156,58 @@
 <button type="button" class="lite-toggle th-btn" id="th-btn" aria-expanded="false" title="Themes">THEMES</button>
 <div id="th-panel" role="dialog" aria-label="Themes"></div>
 <div id="clawd" aria-hidden="true"><div class="bub"></div><div class="fl">
-  <svg viewBox="0 0 15 11" shape-rendering="crispEdges"><rect x="2" y="1" width="11" height="6" fill="#d97757"/><rect x="0" y="3" width="2" height="2" fill="#d97757"/><rect x="13" y="3" width="2" height="2" fill="#d97757"/>
+  <svg class="crab" viewBox="0 0 15 11" shape-rendering="crispEdges"><rect x="2" y="1" width="11" height="6" fill="#d97757"/><rect x="0" y="3" width="2" height="2" fill="#d97757"/><rect x="13" y="3" width="2" height="2" fill="#d97757"/>
     <g class="eyes" fill="#1a0f0a"><rect x="4" y="3" width="1" height="2"/><rect x="10" y="3" width="1" height="2"/></g>
     <g class="s1" fill="#d97757"><rect x="3" y="7" width="1" height="3"/><rect x="9" y="7" width="1" height="3"/><rect x="5" y="7" width="1" height="2"/><rect x="11" y="7" width="1" height="2"/></g>
-    <g class="s2" fill="#d97757"><rect x="3" y="7" width="1" height="2"/><rect x="9" y="7" width="1" height="2"/><rect x="5" y="7" width="1" height="3"/><rect x="11" y="7" width="1" height="3"/></g></svg></div></div>
+    <g class="s2" fill="#d97757"><rect x="3" y="7" width="1" height="2"/><rect x="9" y="7" width="1" height="2"/><rect x="5" y="7" width="1" height="3"/><rect x="11" y="7" width="1" height="3"/></g></svg>
+  <!-- WEB-SLINGER SPRITE (shown after tapping Clawd). Replace this <svg> with your own art if you like.
+       Keep viewBox 14x19; the web leaves from the raised fist (HX/HY in the Clawd script). -->
+  <svg class="wsl" viewBox="0 0 14 19" shape-rendering="crispEdges">
+    <g fill="#1b1436"><rect x="5" y="0" width="4" height="1"/><rect x="4" y="1" width="6" height="4"/><rect x="5" y="5" width="4" height="1"/><rect x="4" y="6" width="6" height="6"/><rect x="4" y="12" width="6" height="1"/></g>
+    <g fill="#7c5cff"><rect x="6" y="1" width="2" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/></g>
+    <g fill="#ffa84a"><rect x="5" y="7" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="6" y="8" width="2" height="1"/><rect x="5" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/></g>
+    <g class="heyes" fill="#fff"><rect x="4" y="2" width="2" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="8" y="2" width="2" height="1"/><rect x="8" y="3" width="1" height="1"/></g>
+    <g class="al"><rect x="2" y="6" width="2" height="5" fill="#1b1436"/><rect x="2" y="7" width="1" height="3" fill="#7c5cff"/><rect x="2" y="11" width="2" height="1" fill="#ffa84a"/></g>
+    <g class="ad"><rect x="10" y="6" width="2" height="5" fill="#1b1436"/><rect x="11" y="7" width="1" height="3" fill="#7c5cff"/><rect x="10" y="11" width="2" height="1" fill="#ffa84a"/></g>
+    <g class="au"><rect x="10" y="6" width="2" height="2" fill="#1b1436"/><rect x="12" y="6" width="2" height="2" fill="#ffa84a"/></g>
+    <g class="hs0"><rect x="4" y="13" width="2" height="4" fill="#1b1436"/><rect x="8" y="13" width="2" height="4" fill="#1b1436"/><rect x="3" y="17" width="3" height="2" fill="#ffa84a"/><rect x="8" y="17" width="3" height="2" fill="#ffa84a"/></g>
+    <g class="hs1"><rect x="4" y="13" width="2" height="4" fill="#1b1436"/><rect x="3" y="17" width="3" height="2" fill="#ffa84a"/><rect x="8" y="13" width="2" height="2" fill="#1b1436"/><rect x="8" y="15" width="3" height="2" fill="#ffa84a"/></g>
+    <g class="hs2"><rect x="8" y="13" width="2" height="4" fill="#1b1436"/><rect x="8" y="17" width="3" height="2" fill="#ffa84a"/><rect x="4" y="13" width="2" height="2" fill="#1b1436"/><rect x="3" y="15" width="3" height="2" fill="#ffa84a"/></g>
+  </svg>
+</div></div>
+<style>
+  /* ====== Clawd -> web-slinger transform ====== */
+  #clawd .wsl { display: none; width: 48px; height: 65px; margin: 0 auto; transform-origin: 50% 40%; }
+  #clawd.hero-on .crab { display: none; }
+  #clawd.hero-on .wsl { display: block; }
+  #clawd.hero-on .fl { height: 65px; }
+  #clawd .hs1, #clawd .hs2, #clawd .au { opacity: 0; display: none; }
+  #clawd.walk .hs0 { opacity: 0; }
+  #clawd.walk .hs1 { animation: cS1 .36s steps(1) infinite; } #clawd.walk .hs2 { animation: cS2 .36s steps(1) infinite; }
+  #clawd .hs1, #clawd .hs2 { display: inline; }
+  #clawd .heyes rect { transform-box: fill-box; transform-origin: center; animation: cBlink 4.2s infinite; }
+  #clawd.air .ad, #clawd.air .al + .ad { display: none; }
+  #clawd.air .au { display: inline; opacity: 1; }
+  #clawd.hero-on.air .hs0 { opacity: 0; } #clawd.hero-on.air .hs1 { opacity: 1; }
+    #clawd.morph-out svg { animation: cMorphOut .42s steps(7) forwards; }
+  #clawd.morph-in svg { animation: cMorphIn .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @keyframes cMorphOut {
+    0%   { transform: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+    30%  { transform: scale(1.15, .8); filter: brightness(2.4) drop-shadow(0 0 8px #ffa84a); }
+    60%  { transform: scale(.7, 1.3) skewX(10deg); filter: brightness(5) hue-rotate(60deg) drop-shadow(0 0 10px #7c5cff); }
+    100% { transform: scale(.15, 1.6); filter: brightness(10) drop-shadow(0 0 12px #fff); }
+  }
+  @keyframes cMorphIn {
+    0%   { transform: scale(.15, 1.6); filter: brightness(10) drop-shadow(0 0 12px #fff); }
+    60%  { transform: scale(1.12, .9); filter: brightness(2) drop-shadow(0 0 8px #7c5cff); }
+    100% { transform: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+  }
+  #clawd-web { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 59; pointer-events: none; overflow: visible; opacity: 0; transition: opacity .2s .05s; }
+  #clawd-web.on { opacity: 1; transition: none; }
+  #clawd-web line, #clawd-web path { fill: none; stroke: #f4f1ff; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(170,150,255,.9)); }
+  #clawd-web line { stroke-width: 1.8; } #clawd-web path { stroke-width: 1.2; }
+  @media (prefers-reduced-motion: reduce) { #clawd.morph-out svg, #clawd.morph-in svg, #clawd.walk .hs1, #clawd.walk .hs2 { animation: none; } }
+</style>
 
 <script>
 /* ====== THEMES: ASCII-cell live wallpapers, picker, tile-flip transition, Clawd mascot ====== */
@@ -3460,14 +3508,52 @@
 
   /* ====== Clawd mascot: walks on top of the cards and jumps from card to card ====== */
   (() => {
-    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl"), W = 66, HT = 46;
+    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl"), heyes = el.querySelector(".heyes"), W = 66, HX = 20.6, HY = 6.2;   // HX/HY = where the raised fist is, relative to the sprite centre / top
+    let HT = 46, hero = false, morphing = false, pend = false;
     const L = ["Hi, I'm Clawd!", "Try another theme →", "*clack clack*", "Feed the koi?", "Click me again!", "What's cooking tonight?", "Wheee!", "Nice view up here"];
-    const ground = () => ({ left: 8, right: innerWidth - 150, top: innerHeight - 6 + HT - 48 + 2, g: 1 });
+    const ground = () => ({ left: 8, right: innerWidth - 150, top: innerHeight - 6, g: 1 });
     let cur = null, x = 60, y = 0, dir = 1, mode = "idle", until = 0, last = 0, bt = 0, jt = 0, J = null;
     const say = m => { bub.textContent = m; el.classList.add("talk"); clearTimeout(bt); bt = setTimeout(() => el.classList.remove("talk"), 2400); };
     window.__clawd = m => { say(m); el.classList.remove("jump"); void el.offsetWidth; el.classList.add("jump"); clearTimeout(jt); jt = setTimeout(() => el.classList.remove("jump"), 600); };
-    fl.addEventListener("click", () => window.__clawd(L[(Math.random() * L.length) | 0]));
-    addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); eyes.setAttribute("transform", `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`); }, { passive: true });
+    const HL = ["Thwip!", "Here we go!", "Web-slinging time!", "Nice swing!", "Tap me to change back"], pick = () => { const a = hero ? HL : L; return a[(Math.random() * a.length) | 0]; };
+    /* web strand overlay */
+    const NSV = "http://www.w3.org/2000/svg", wsvg = document.createElementNS(NSV, "svg");
+    wsvg.id = "clawd-web"; wsvg.setAttribute("aria-hidden", "true");
+    let sd = ""; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, b = a + Math.PI / 4; sd += `M0 0L${(9 * Math.cos(a)).toFixed(1)} ${(9 * Math.sin(a)).toFixed(1)}M${(5 * Math.cos(a)).toFixed(1)} ${(5 * Math.sin(a)).toFixed(1)}L${(5 * Math.cos(b)).toFixed(1)} ${(5 * Math.sin(b)).toFixed(1)}`; }
+    wsvg.innerHTML = `<line x1="0" y1="0" x2="0" y2="0"/><g><path d="${sd}"/></g>`;
+    document.body.appendChild(wsvg);
+    const wl = wsvg.querySelector("line"), sp = wsvg.querySelector("g");
+    const arm = el.querySelector(".au"), SC = 48 / 14;
+    function webFrame(bx, by, ax, ay, k) {                                           // bx,by = sprite box top-left on screen
+      const lx = 9 + 10.5 * SC, px = bx + (dir > 0 ? lx : 66 - lx), py = by + 7 * SC;   // shoulder pivot on screen
+      const phi = Math.max(-1.75, Math.min(1.75, Math.atan2(ay - py, (ax - px) * dir)));
+      arm.setAttribute("transform", `rotate(${phi * 57.2958} 10.5 7)`);               // arm points straight at the anchor
+      const L = 3 * SC, hx = px + dir * L * Math.cos(phi), hy = py + L * Math.sin(phi);   // wrist / fist tip
+      wl.setAttribute("x1", hx); wl.setAttribute("y1", hy); wl.setAttribute("x2", hx + (ax - hx) * k); wl.setAttribute("y2", hy + (ay - hy) * k);
+      sp.setAttribute("transform", `translate(${ax} ${ay}) scale(${k < 1 ? 0 : 1})`); wsvg.classList.add("on");
+    }
+    function webOff() { wsvg.classList.remove("on"); el.style.setProperty("--tilt", "0deg"); }
+    function burst() {
+      if (reduce) return; const r = fl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, C = ["#ffa84a", "#7c5cff", "#ffffff", "#7ad7ff"];
+      for (let i = 0; i < 18; i++) {
+        const p = document.createElement("i"), a = Math.random() * 6.283, d = 28 + Math.random() * 56;
+        p.style.cssText = `position:fixed;left:${cx}px;top:${cy}px;width:5px;height:5px;background:${C[i % 4]};z-index:61;pointer-events:none`; document.body.appendChild(p);
+        p.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px),calc(-50% + ${Math.sin(a) * d}px)) scale(.2)`, opacity: 0 }],
+          { duration: 520 + Math.random() * 260, easing: "cubic-bezier(.2,.7,.3,1)" }).onfinish = () => p.remove();
+      }
+    }
+    function morph() {                                                               // tap Clawd: crab <-> web-slinger
+      if (morphing) return; if (mode === "jump") { pend = true; return; }
+      morphing = true; mode = "idle"; el.classList.remove("walk"); until = performance.now() + 2400;
+      burst(); el.classList.add("morph-out");
+      setTimeout(() => {
+        hero = !hero; HT = hero ? 63 : 46; el.classList.toggle("hero-on", hero);
+        el.classList.remove("morph-out"); el.classList.add("morph-in"); burst(); say(hero ? "Here we go!" : "Back to crab mode");
+        setTimeout(() => { el.classList.remove("morph-in"); morphing = false; }, 460);
+      }, reduce ? 0 : 420);
+    }
+    fl.addEventListener("click", morph);
+    addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); const tr = `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`; eyes.setAttribute("transform", tr); heyes.setAttribute("transform", tr); }, { passive: true });
     const rect = c => c ? (c.g ? ground() : c.getBoundingClientRect()) : ground();
     const ok = c => { const r = c.getBoundingClientRect(); return r.width > 110 && r.top > 50 && r.top < innerHeight - 90 && r.right > 0 && r.left < innerWidth; };
     const spots = () => [...document.querySelectorAll(".tile")].filter(ok);
@@ -3475,6 +3561,11 @@
     function jumpTo(c) {
       const r = rect(c), tx = Math.max(r.left + 6, Math.min(r.right - W - 6, x + (Math.random() - .5) * 240)), ty = surfY(r), d = Math.hypot(tx - x, ty - y);
       if (d < 20) return; dir = tx >= x ? 1 : -1;
+      if (hero) {                                                                    // web-slinger: shoot a web at the sign, then get pulled onto it
+        const ax = Math.max(r.left + 4, Math.min(r.right - 4, tx + W / 2 + dir * 55));
+        J = { fx: x, fy: y, tx, ty, t: 0, d, c, web: true, ax, aim: .2, pull: .38 + d / 1500, dur: .58 + d / 1500 };
+        mode = "jump"; el.classList.remove("walk"); el.classList.add("air"); if (Math.random() < .7) say("Thwip!"); return;
+      }
       J = { fx: x, fy: y, tx, ty, t: 0, dur: .5 + d / 1400, h: 50 + d * .12, c }; mode = "jump"; el.classList.remove("walk"); el.classList.add("air");
     }
     function pickTarget() { const s = spots().filter(c => c !== cur); if (!s.length || Math.random() < .12) return cur && cur.g ? s[0] : { g: 1 }; return s[(Math.random() * s.length) | 0]; }
@@ -3484,14 +3575,19 @@
       if (!cur) { cur = { g: 1 }; x = 60; y = surfY(rect(cur)); }
       if (mode === "jump") {
         J.t += dt; const u = Math.min(1, J.t / J.dur), r = rect(J.c); J.ty = surfY(r);
-        x = J.fx + (J.tx - J.fx) * u; y = J.fy + (J.ty - J.fy) * u - 4 * J.h * u * (1 - u);
-        if (u >= 1) { cur = J.c.g ? { g: 1 } : J.c; J = null; mode = "idle"; until = n + 1200 + Math.random() * 1500; el.classList.remove("air"); el.classList.remove("land"); void el.offsetWidth; el.classList.add("land"); setTimeout(() => el.classList.remove("land"), 350); }
+        if (J.web) {
+          const p = Math.min(1, Math.max(0, (J.t - J.aim) / J.pull)), e = 1 - Math.pow(1 - p, 2.2), q = 1 - e;      // yanked by the web: fast start, soft arrival
+          const mx = (J.fx + J.tx) / 2, my = (J.fy + J.ty) / 2 + 22 + J.d * .1;                                 // slight sag like a swing
+          x = q * q * J.fx + 2 * q * e * mx + e * e * J.tx; y = q * q * J.fy + 2 * q * e * my + e * e * J.ty;
+          if (u < 1) webFrame(x, y, J.ax, r.top, Math.min(1, J.t / .14));
+        } else { x = J.fx + (J.tx - J.fx) * u; y = J.fy + (J.ty - J.fy) * u - 4 * J.h * u * (1 - u); }
+        if (u >= 1) { webOff(); if (pend) { pend = false; setTimeout(morph, 400); } cur = J.c.g ? { g: 1 } : J.c; J = null; mode = "idle"; until = n + 1200 + Math.random() * 1500; el.classList.remove("air"); el.classList.remove("land"); void el.offsetWidth; el.classList.add("land"); setTimeout(() => el.classList.remove("land"), 350); }
       } else {
         const r = rect(cur); y = surfY(r);
         if (!cur.g && !ok(cur)) { jumpTo(pickTarget()); }                              // my card scrolled away: hop somewhere else
         else if (!reduce && n > until) {
           if (mode === "walk" && Math.random() < .6) jumpTo(pickTarget());
-          else { mode = mode === "walk" ? "idle" : "walk"; until = n + (mode === "walk" ? 2500 + Math.random() * 3500 : 1500 + Math.random() * 2200); if (mode === "walk" && Math.random() < .5) dir *= -1; el.classList.toggle("walk", mode === "walk"); if (mode === "idle" && Math.random() < .4) say(L[(Math.random() * L.length) | 0]); }
+          else { mode = mode === "walk" ? "idle" : "walk"; until = n + (mode === "walk" ? 2500 + Math.random() * 3500 : 1500 + Math.random() * 2200); if (mode === "walk" && Math.random() < .5) dir *= -1; el.classList.toggle("walk", mode === "walk"); if (mode === "idle" && Math.random() < .4) say(pick()); }
         }
         if (mode === "walk") { x += dir * 46 * dt; const a = r.left + 4, b = r.right - W - 4; if (x > b) { x = b; dir = -1; } if (x < a) { x = a; dir = 1; } }
         else x = Math.max(r.left + 4, Math.min(r.right - W - 4, x));
