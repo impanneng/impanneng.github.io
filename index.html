@@ -3155,40 +3155,354 @@
 
 <button type="button" class="lite-toggle th-btn" id="th-btn" aria-expanded="false" title="Themes">THEMES</button>
 <div id="th-panel" role="dialog" aria-label="Themes"></div>
+<script>
+/* ASCII Spider (8-leg IK): Clawd turns into this when tapped; tap/click anywhere and it crawls there. Tap the spider to change back. */
+(function () {
+  if (window.AsciiSpider) return;
+
+  var TAU = Math.PI * 2;
+  var root = document.documentElement;
+  var reduceMQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  /* ---------- canvas ---------- */
+  var cv = document.createElement('canvas');
+  cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:70;display:none;';
+  document.body.appendChild(cv);
+  var ctx = cv.getContext('2d');
+  var off = document.createElement('canvas');
+  var octx = off.getContext('2d', { willReadFrequently: true });
+  var dpr = 1, W = 0, H = 0;
+
+  var FS = 5;
+  var FONT = FS + 'px "Courier New", ui-monospace, Menlo, monospace';
+  ctx.font = FONT;
+  var CW = ctx.measureText('M').width || 5.4;
+  var CH = Math.round(FS * 1.2);
+
+  /* ---------- สไปเดอร์ ---------- */
+  var S = 1, L1 = 0, L2 = 0, R = 0;
+  var sp = { x: 0, y: 0, ang: -Math.PI / 2, speed: 0, tx: 0, ty: 0, has: false, t: 0 };
+  var legs = [];
+  var parts = [];
+  var rings = [];
+  var ROOT_ANG = [34, 70, 108, 146];
+  var ROOT_FWD = [7, 3.5, 0, -4.5];
+  var REACH = [66, 74, 74, 68];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    S = Math.max(0.85, Math.min(1, Math.min(W, H) / 560));
+    L1 = 32 * S; L2 = 42 * S; R = 90 * S;
+    off.width = Math.ceil(2 * R / CW) + 3;
+    off.height = Math.ceil(2 * R / CH) + 3;
+    sp.x = Math.min(Math.max(sp.x, 40), W - 40);
+    sp.y = Math.min(Math.max(sp.y, 40), H - 40);
+    for (var i = 0; i < legs.length; i++) placeFoot(legs[i]);
+  }
+
+  function mkLegs() {
+    legs = [];
+    for (var i = 0; i < 8; i++) {
+      var side = i < 4 ? 1 : -1, k = i % 4;
+      legs.push({
+        side: side, k: k,
+        group: (i === 0 || i === 3 || i === 4 || i === 7) ? 0 : 1,
+        rang: side * ROOT_ANG[k] * Math.PI / 180,
+        fx: 0, fy: 0, ax: 0, ay: 0, bx: 0, by: 0, t: 1, stepping: false
+      });
+    }
+  }
+
+  function rootPos(l) {
+    var c = Math.cos(sp.ang), s = Math.sin(sp.ang);
+    var f = ROOT_FWD[l.k] * S, lat = 2.5 * S * l.side;
+    return { x: sp.x + c * f - s * lat, y: sp.y + s * f + c * lat };
+  }
+  function idealFoot(l, lead) {
+    var a = sp.ang + l.rang, r = REACH[l.k] * S * 0.9;
+    return {
+      x: sp.x + Math.cos(a) * r + Math.cos(sp.ang) * lead,
+      y: sp.y + Math.sin(a) * r + Math.sin(sp.ang) * lead
+    };
+  }
+  function placeFoot(l) { var p = idealFoot(l, 0); l.fx = p.x; l.fy = p.y; l.stepping = false; l.t = 1; }
+
+  function angDiff(a, b) { var d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+
+  /* ---------- อนุภาค glitch สีแดง ---------- */
+  var GL = '.,:;+x/\\|%&$#@!?~^=*<>[]{}';
+  function spawn(x, y, vx, vy, life, ch) {
+    if (reduceMQ.matches || root.classList.contains('lite')) return;
+    if (parts.length > 170) parts.shift();
+    parts.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, ch: ch || GL.charAt((Math.random() * GL.length) | 0) });
+  }
+  function burst(x, y) {
+    rings.push({ x: x, y: y, life: 0.7, max: 0.7 });
+    for (var i = 0; i < 26; i++) {
+      var a = Math.random() * TAU, v = 30 + Math.random() * 120;
+      spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.6);
+    }
+  }
+
+  /* ---------- update ---------- */
+  function update(dt) {
+    sp.t += dt;
+    var moving = false;
+    if (sp.has) {
+      var dx = sp.tx - sp.x, dy = sp.ty - sp.y, dist = Math.hypot(dx, dy);
+      if (dist > 9 * S) {
+        moving = true;
+        var diff = angDiff(Math.atan2(dy, dx), sp.ang);
+        sp.ang += diff * Math.min(1, dt * 9);
+        var align = Math.max(0.18, Math.cos(diff));
+        var tv = Math.min(260 * S, dist * 6 + 40) * align;
+        sp.speed += (tv - sp.speed) * Math.min(1, dt * 8);
+      } else sp.has = false;
+    }
+    if (!moving) sp.speed *= Math.max(0, 1 - dt * 10);
+    if (sp.speed < 0.5) sp.speed = 0;
+    sp.x += Math.cos(sp.ang) * sp.speed * dt;
+    sp.y += Math.sin(sp.ang) * sp.speed * dt;
+
+    var anyStep = [false, false];
+    var i, l;
+    for (i = 0; i < 8; i++) if (legs[i].stepping) anyStep[legs[i].group] = true;
+
+    var dur = Math.max(0.07, 0.17 - sp.speed / 2600);
+    for (i = 0; i < 8; i++) {
+      l = legs[i];
+      var rp = rootPos(l);
+      if (l.stepping) {
+        l.t += dt / dur;
+        var e = l.t >= 1 ? 1 : l.t * l.t * (3 - 2 * l.t);
+        l.fx = l.ax + (l.bx - l.ax) * e;
+        l.fy = l.ay + (l.by - l.ay) * e;
+        if (l.t >= 1) {
+          l.stepping = false;
+          if (sp.speed > 20) { spawn(l.fx, l.fy, (Math.random() - .5) * 30, (Math.random() - .5) * 30, 1.1); spawn(l.fx, l.fy, (Math.random() - .5) * 30, (Math.random() - .5) * 30, 0.8); }
+        }
+        continue;
+      }
+      var id = idealFoot(l, sp.speed * 0.1);
+      var d = Math.hypot(id.x - l.fx, id.y - l.fy);
+      var thr = (sp.speed > 8 ? 0.26 : 0.07) * REACH[l.k] * S;
+      var tooFar = Math.hypot(rp.x - l.fx, rp.y - l.fy) > (L1 + L2) * 0.96;
+      var other = anyStep[1 - l.group];
+      if (d > thr && (!other || tooFar)) {
+        l.stepping = true; l.t = 0;
+        l.ax = l.fx; l.ay = l.fy; l.bx = id.x; l.by = id.y;
+        anyStep[l.group] = true;
+      }
+    }
+
+    if (sp.speed > 20 && Math.random() < 0.55) {
+      var a = Math.random() * TAU, r = Math.random() * 30 * S;
+      spawn(sp.x + Math.cos(a) * r, sp.y + Math.sin(a) * r, (Math.random() - .5) * 40, (Math.random() - .5) * 40, 0.55 + Math.random() * 0.4);
+    }
+    for (i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i]; p.life -= dt;
+      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
+      if (Math.random() < 0.08) p.ch = GL.charAt((Math.random() * GL.length) | 0);
+    }
+    for (i = rings.length - 1; i >= 0; i--) { rings[i].life -= dt; if (rings[i].life <= 0) rings.splice(i, 1); }
+  }
+
+  /* ---------- IK ---------- */
+  function knee(l) {
+    var r = rootPos(l), dx = l.fx - r.x, dy = l.fy - r.y;
+    var d = Math.min(Math.max(Math.hypot(dx, dy), 0.001), L1 + L2 - 0.5);
+    var c = (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d);
+    var A = Math.acos(Math.max(-1, Math.min(1, c)));
+    var base = Math.atan2(dy, dx);
+    var k1 = { x: r.x + Math.cos(base + A) * L1, y: r.y + Math.sin(base + A) * L1 };
+    var k2 = { x: r.x + Math.cos(base - A) * L1, y: r.y + Math.sin(base - A) * L1 };
+    var d1 = Math.hypot(k1.x - sp.x, k1.y - sp.y), d2 = Math.hypot(k2.x - sp.x, k2.y - sp.y);
+    return { r: r, k: d1 > d2 ? k1 : k2 };
+  }
+
+  /* ---------- วาดลงกริดเล็ก แล้วแปลงเป็นตัวอักษร ---------- */
+  function paintSpider() {
+    var ox = Math.floor((sp.x - R) / CW) * CW, oy = Math.floor((sp.y - R) / CH) * CH;
+    var cols = off.width, rows = off.height;
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, cols, rows);
+    octx.setTransform(1 / CW, 0, 0, 1 / CH, -ox / CW, -oy / CH);
+    octx.lineCap = 'round'; octx.lineJoin = 'round';
+
+    var ks = [], i;
+    for (i = 0; i < 8; i++) ks.push(knee(legs[i]));
+
+    var bob = 1 + Math.sin(sp.t * (2.2 + sp.speed / 40)) * 0.04;
+    var c = Math.cos(sp.ang), s = Math.sin(sp.ang);
+
+    function body(infl, color) {
+      octx.fillStyle = color;
+      octx.beginPath(); octx.ellipse(sp.x - c * 9 * S, sp.y - s * 9 * S, (9 * bob + infl) * S, (7 * bob + infl) * S, sp.ang, 0, TAU); octx.fill();
+      octx.beginPath(); octx.ellipse(sp.x + c * 4 * S, sp.y + s * 4 * S, (6 + infl) * S, (5.2 + infl) * S, sp.ang, 0, TAU); octx.fill();
+    }
+    function limbs(wF, wT, color) {
+      octx.strokeStyle = color;
+      for (var j = 0; j < 8; j++) {
+        var o = ks[j], l = legs[j];
+        octx.lineWidth = wF * S;
+        octx.beginPath(); octx.moveTo(o.r.x, o.r.y); octx.lineTo(o.k.x, o.k.y); octx.stroke();
+        octx.lineWidth = wT * S;
+        octx.beginPath(); octx.moveTo(o.k.x, o.k.y); octx.lineTo(l.fx, l.fy); octx.stroke();
+      }
+    }
+    // แสงแดงรอบตัว
+    limbs(5, 4.2, 'rgba(210,15,45,0.3)');
+    body(2, 'rgba(210,15,45,0.3)');
+    // แกนสีขาว
+    limbs(2.8, 2.2, 'rgba(255,255,255,1)');
+    body(0, 'rgba(255,255,255,1)');
+    // เขี้ยว + ตา
+    octx.strokeStyle = 'rgba(255,255,255,1)'; octx.lineWidth = 1.7 * S;
+    for (var m = -1; m <= 1; m += 2) {
+      octx.beginPath();
+      octx.moveTo(sp.x + c * 9 * S - s * 1.6 * S * m, sp.y + s * 9 * S + c * 1.6 * S * m);
+      octx.lineTo(sp.x + c * 13.5 * S - s * 1.1 * S * m, sp.y + s * 13.5 * S + c * 1.1 * S * m);
+      octx.stroke();
+    }
+    octx.fillStyle = 'rgba(255,30,60,1)';
+    for (m = -1; m <= 1; m += 2) {
+      octx.beginPath();
+      octx.arc(sp.x + c * 6.5 * S - s * 2 * S * m, sp.y + s * 6.5 * S + c * 2 * S * m, 1.15 * S, 0, TAU); octx.fill();
+    }
+
+    var img = octx.getImageData(0, 0, cols, rows).data;
+    var gf = (sp.t * 14) | 0;
+    var WR = '+*#%@', PR = '.:+*#';
+    var buckets = { w: [], p: [], r: [] };
+    var x, y, a, g, ch, idx, h;
+    for (y = 0; y < rows; y++) {
+      for (x = 0; x < cols; x++) {
+        idx = (y * cols + x) * 4; a = img[idx + 3];
+        if (a < 16) continue;
+        g = img[idx + 1];
+        a = Math.min(0.999, (a / 255) * 1.6);
+        h = hsh(x, y, gf);
+        if (g > 150) buckets.w.push(WR.charAt((a * 5) | 0), ox + x * CW, oy + y * CH);
+        else if (g > 45) buckets.p.push(PR.charAt((a * 5) | 0), ox + x * CW, oy + y * CH);
+        else buckets.r.push(h < 0.3 ? GL.charAt((h * 100 | 0) % GL.length) : (h < 0.65 ? ':' : '.'), ox + x * CW, oy + y * CH);
+      }
+    }
+    plate(buckets.w, 0.78); plate(buckets.p, 0.6);
+    drawBucket(buckets.r, '#c4122b');
+    drawBucket(buckets.p, '#ff6a80');
+    drawBucket(buckets.w, '#ffffff');
+  }
+  function plate(arr, al) {
+    ctx.fillStyle = 'rgba(2,3,10,' + al + ')';
+    for (var i = 0; i < arr.length; i += 3) ctx.fillRect(arr[i + 1], arr[i + 2], CW, CH);
+  }
+  function drawBucket(arr, color) {
+    ctx.fillStyle = color;
+    for (var i = 0; i < arr.length; i += 3) ctx.fillText(arr[i], arr[i + 1], arr[i + 2]);
+  }
+  function hsh(i, j, k) {
+    var h = (i * 374761393 + j * 668265263 + k * 1274126177) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  /* ---------- วาดทั้งฉาก ---------- */
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = FONT; ctx.textBaseline = 'top';
+    var i, p, a;
+    for (i = 0; i < rings.length; i++) {
+      var r = rings[i]; a = r.life / r.max;
+      var rad = (1 - a) * 46 + 6, n = 14;
+      ctx.fillStyle = 'rgba(255,70,95,' + a.toFixed(2) + ')';
+      for (var k = 0; k < n; k++) {
+        var ang = k / n * TAU;
+        ctx.fillText(k % 2 ? '+' : 'x', r.x + Math.cos(ang) * rad - CW / 2, r.y + Math.sin(ang) * rad * 0.62 - CH / 2);
+      }
+    }
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i]; a = Math.max(0, p.life / p.max);
+      ctx.fillStyle = 'rgba(225,30,60,' + (a * 0.9).toFixed(2) + ')';
+      ctx.fillText(p.ch, p.x, p.y);
+    }
+    paintSpider();
+  }
+
+  /* ---------- อินพุต ---------- */
+  function moveTo(x, y) {
+    var m = 30 * S;
+    sp.tx = Math.min(Math.max(x, m), W - m);
+    sp.ty = Math.min(Math.max(y, m), H - m);
+    sp.has = true;
+    burst(sp.tx, sp.ty);
+  }
+  function onDown(e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('button,a,input,textarea,select,label,#th-panel,#pet,[data-spider-ignore]')) return;
+    if (Math.hypot(e.clientX - sp.x, e.clientY - sp.y) < 34 * S) {
+      window.dispatchEvent(new CustomEvent('spider:poke'));
+      burst(sp.x, sp.y);
+      return;
+    }
+    moveTo(e.clientX, e.clientY);
+  }
+  /* ---------- loop / start / stop ---------- */
+  var last = 0, raf = 0, acc = 0, running = false;
+  function loop(now) {
+    if (!running) return;
+    raf = requestAnimationFrame(loop);
+    var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (root.classList.contains('lite')) { acc += dt; if (acc < 1 / 30) return; dt = acc; acc = 0; }
+    update(dt);
+    render();
+  }
+  function onVis() { if (document.hidden) cancelAnimationFrame(raf); else if (running) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+
+  function start(x, y) {
+    if (running) return;
+    if (!legs.length) mkLegs();
+    sp.x = x; sp.y = y; sp.speed = 0; sp.has = false; sp.ang = -Math.PI / 2; sp.t = 0;
+    resize();
+    for (var i = 0; i < 8; i++) placeFoot(legs[i]);
+    parts.length = 0; rings.length = 0;
+    cv.style.display = 'block'; running = true;
+    window.addEventListener('resize', resize);
+    window.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('visibilitychange', onVis);
+    burst(sp.x, sp.y);
+    last = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function stop() {
+    if (!running) return;
+    running = false; cancelAnimationFrame(raf);
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('visibilitychange', onVis);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    cv.style.display = 'none';
+  }
+
+  window.AsciiSpider = {
+    start: start, stop: stop, moveTo: moveTo,
+    get on() { return running; },
+    get x() { return sp.x; }, get y() { return sp.y; }
+  };
+})();
+</script>
 <div id="clawd" aria-hidden="true"><div class="bub"></div><div class="fl">
   <svg class="crab" viewBox="0 0 15 11" shape-rendering="crispEdges"><rect x="2" y="1" width="11" height="6" fill="#d97757"/><rect x="0" y="3" width="2" height="2" fill="#d97757"/><rect x="13" y="3" width="2" height="2" fill="#d97757"/>
     <g class="eyes" fill="#1a0f0a"><rect x="4" y="3" width="1" height="2"/><rect x="10" y="3" width="1" height="2"/></g>
     <g class="s1" fill="#d97757"><rect x="3" y="7" width="1" height="3"/><rect x="9" y="7" width="1" height="3"/><rect x="5" y="7" width="1" height="2"/><rect x="11" y="7" width="1" height="2"/></g>
     <g class="s2" fill="#d97757"><rect x="3" y="7" width="1" height="2"/><rect x="9" y="7" width="1" height="2"/><rect x="5" y="7" width="1" height="3"/><rect x="11" y="7" width="1" height="3"/></g></svg>
-  <!-- WEB-SLINGER SPRITE (shown after tapping Clawd). Replace this <svg> with your own art if you like.
-       Keep viewBox 14x19; the web leaves from the raised fist (HX/HY in the Clawd script). -->
-  <svg class="wsl" viewBox="0 0 14 19" shape-rendering="crispEdges">
-    <g fill="#1b1436"><rect x="5" y="0" width="4" height="1"/><rect x="4" y="1" width="6" height="4"/><rect x="5" y="5" width="4" height="1"/><rect x="4" y="6" width="6" height="6"/><rect x="4" y="12" width="6" height="1"/></g>
-    <g fill="#7c5cff"><rect x="6" y="1" width="2" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/></g>
-    <g fill="#ffa84a"><rect x="5" y="7" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="6" y="8" width="2" height="1"/><rect x="5" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/></g>
-    <g class="heyes" fill="#fff"><rect x="4" y="2" width="2" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="8" y="2" width="2" height="1"/><rect x="8" y="3" width="1" height="1"/></g>
-    <g class="al"><rect x="2" y="6" width="2" height="5" fill="#1b1436"/><rect x="2" y="7" width="1" height="3" fill="#7c5cff"/><rect x="2" y="11" width="2" height="1" fill="#ffa84a"/></g>
-    <g class="ad"><rect x="10" y="6" width="2" height="5" fill="#1b1436"/><rect x="11" y="7" width="1" height="3" fill="#7c5cff"/><rect x="10" y="11" width="2" height="1" fill="#ffa84a"/></g>
-    <g class="au"><rect x="10" y="6" width="2" height="2" fill="#1b1436"/><rect x="12" y="6" width="2" height="2" fill="#ffa84a"/></g>
-    <g class="hs0"><rect x="4" y="13" width="2" height="4" fill="#1b1436"/><rect x="8" y="13" width="2" height="4" fill="#1b1436"/><rect x="3" y="17" width="3" height="2" fill="#ffa84a"/><rect x="8" y="17" width="3" height="2" fill="#ffa84a"/></g>
-    <g class="hs1"><rect x="4" y="13" width="2" height="4" fill="#1b1436"/><rect x="3" y="17" width="3" height="2" fill="#ffa84a"/><rect x="8" y="13" width="2" height="2" fill="#1b1436"/><rect x="8" y="15" width="3" height="2" fill="#ffa84a"/></g>
-    <g class="hs2"><rect x="8" y="13" width="2" height="4" fill="#1b1436"/><rect x="8" y="17" width="3" height="2" fill="#ffa84a"/><rect x="4" y="13" width="2" height="2" fill="#1b1436"/><rect x="3" y="15" width="3" height="2" fill="#ffa84a"/></g>
-  </svg>
 </div></div>
 <style>
   /* ====== Clawd -> web-slinger transform ====== */
-  #clawd .wsl { display: none; width: 48px; height: 65px; margin: 0 auto; transform-origin: 50% 40%; }
-  #clawd.hero-on .crab { display: none; }
-  #clawd.hero-on .wsl { display: block; }
-  #clawd.hero-on .fl { height: 65px; }
-  #clawd .hs1, #clawd .hs2, #clawd .au { opacity: 0; display: none; }
-  #clawd.walk .hs0 { opacity: 0; }
-  #clawd.walk .hs1 { animation: cS1 .36s steps(1) infinite; } #clawd.walk .hs2 { animation: cS2 .36s steps(1) infinite; }
-  #clawd .hs1, #clawd .hs2 { display: inline; }
-  #clawd .heyes rect { transform-box: fill-box; transform-origin: center; animation: cBlink 4.2s infinite; }
-  #clawd.air .ad, #clawd.air .al + .ad { display: none; }
-  #clawd.air .au { display: inline; opacity: 1; }
-  #clawd.hero-on.air .hs0 { opacity: 0; } #clawd.hero-on.air .hs1 { opacity: 1; }
+  #clawd.hero-on { visibility: hidden; }   /* spider mode: the ASCII spider canvas takes over */
     #clawd.morph-out svg { animation: cMorphOut .42s steps(7) forwards; }
   #clawd.morph-in svg { animation: cMorphIn .45s cubic-bezier(.2, 1.4, .4, 1) both; }
   @keyframes cMorphOut {
@@ -3202,11 +3516,7 @@
     60%  { transform: scale(1.12, .9); filter: brightness(2) drop-shadow(0 0 8px #7c5cff); }
     100% { transform: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
   }
-  #clawd-web { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 59; pointer-events: none; overflow: visible; opacity: 0; transition: opacity .2s .05s; }
-  #clawd-web.on { opacity: 1; transition: none; }
-  #clawd-web line, #clawd-web path { fill: none; stroke: #f4f1ff; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(170,150,255,.9)); }
-  #clawd-web line { stroke-width: 1.8; } #clawd-web path { stroke-width: 1.2; }
-  @media (prefers-reduced-motion: reduce) { #clawd.morph-out svg, #clawd.morph-in svg, #clawd.walk .hs1, #clawd.walk .hs2 { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #clawd.morph-out svg, #clawd.morph-in svg { animation: none; } }
 </style>
 
 <script>
@@ -3508,31 +3818,14 @@
 
   /* ====== Clawd mascot: walks on top of the cards and jumps from card to card ====== */
   (() => {
-    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl"), heyes = el.querySelector(".heyes"), W = 66, HX = 20.6, HY = 6.2;   // HX/HY = where the raised fist is, relative to the sprite centre / top
+    const el = $("clawd"), bub = el.querySelector(".bub"), eyes = el.querySelector(".eyes"), fl = el.querySelector(".fl"), W = 66, HX = 20.6, HY = 6.2;   // HX/HY = where the raised fist is, relative to the sprite centre / top
     let HT = 46, hero = false, morphing = false, pend = false;
     const L = ["Hi, I'm Clawd!", "Try another theme →", "*clack clack*", "Feed the koi?", "Click me again!", "What's cooking tonight?", "Wheee!", "Nice view up here"];
-    const ground = () => ({ left: 8, right: innerWidth - 150, top: innerHeight - 6, g: 1 });
+    const ground = () => ({ left: innerWidth < 700 ? 84 : 8, right: innerWidth - 150, top: innerHeight - 6, g: 1 });
     let cur = null, x = 60, y = 0, dir = 1, mode = "idle", until = 0, last = 0, bt = 0, jt = 0, J = null;
     const say = m => { bub.textContent = m; el.classList.add("talk"); clearTimeout(bt); bt = setTimeout(() => el.classList.remove("talk"), 2400); };
     window.__clawd = m => { say(m); el.classList.remove("jump"); void el.offsetWidth; el.classList.add("jump"); clearTimeout(jt); jt = setTimeout(() => el.classList.remove("jump"), 600); };
-    const HL = ["Thwip!", "Here we go!", "Web-slinging time!", "Nice swing!", "Tap me to change back"], pick = () => { const a = hero ? HL : L; return a[(Math.random() * a.length) | 0]; };
-    /* web strand overlay */
-    const NSV = "http://www.w3.org/2000/svg", wsvg = document.createElementNS(NSV, "svg");
-    wsvg.id = "clawd-web"; wsvg.setAttribute("aria-hidden", "true");
-    let sd = ""; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, b = a + Math.PI / 4; sd += `M0 0L${(9 * Math.cos(a)).toFixed(1)} ${(9 * Math.sin(a)).toFixed(1)}M${(5 * Math.cos(a)).toFixed(1)} ${(5 * Math.sin(a)).toFixed(1)}L${(5 * Math.cos(b)).toFixed(1)} ${(5 * Math.sin(b)).toFixed(1)}`; }
-    wsvg.innerHTML = `<line x1="0" y1="0" x2="0" y2="0"/><g><path d="${sd}"/></g>`;
-    document.body.appendChild(wsvg);
-    const wl = wsvg.querySelector("line"), sp = wsvg.querySelector("g");
-    const arm = el.querySelector(".au"), SC = 48 / 14;
-    function webFrame(bx, by, ax, ay, k) {                                           // bx,by = sprite box top-left on screen
-      const lx = 9 + 10.5 * SC, px = bx + (dir > 0 ? lx : 66 - lx), py = by + 7 * SC;   // shoulder pivot on screen
-      const phi = Math.max(-1.75, Math.min(1.75, Math.atan2(ay - py, (ax - px) * dir)));
-      arm.setAttribute("transform", `rotate(${phi * 57.2958} 10.5 7)`);               // arm points straight at the anchor
-      const L = 3 * SC, hx = px + dir * L * Math.cos(phi), hy = py + L * Math.sin(phi);   // wrist / fist tip
-      wl.setAttribute("x1", hx); wl.setAttribute("y1", hy); wl.setAttribute("x2", hx + (ax - hx) * k); wl.setAttribute("y2", hy + (ay - hy) * k);
-      sp.setAttribute("transform", `translate(${ax} ${ay}) scale(${k < 1 ? 0 : 1})`); wsvg.classList.add("on");
-    }
-    function webOff() { wsvg.classList.remove("on"); el.style.setProperty("--tilt", "0deg"); }
+    const pick = () => L[(Math.random() * L.length) | 0];
     function burst() {
       if (reduce) return; const r = fl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, C = ["#ffa84a", "#7c5cff", "#ffffff", "#7ad7ff"];
       for (let i = 0; i < 18; i++) {
@@ -3547,13 +3840,15 @@
       morphing = true; mode = "idle"; el.classList.remove("walk"); until = performance.now() + 2400;
       burst(); el.classList.add("morph-out");
       setTimeout(() => {
-        hero = !hero; HT = hero ? 63 : 46; el.classList.toggle("hero-on", hero);
-        el.classList.remove("morph-out"); el.classList.add("morph-in"); burst(); say(hero ? "Here we go!" : "Back to crab mode");
+        hero = !hero; el.classList.toggle("hero-on", hero);
+        if (hero) { const r = fl.getBoundingClientRect(); window.AsciiSpider.start(r.left + r.width / 2, r.top + r.height / 2); } else window.AsciiSpider.stop();
+        el.classList.remove("morph-out"); el.classList.add("morph-in"); burst(); if (!hero) say("Back to crab mode");
         setTimeout(() => { el.classList.remove("morph-in"); morphing = false; }, 460);
       }, reduce ? 0 : 420);
     }
     fl.addEventListener("click", morph);
-    addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); const tr = `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`; eyes.setAttribute("transform", tr); heyes.setAttribute("transform", tr); }, { passive: true });
+    addEventListener("spider:poke", () => { if (hero) morph(); });       // tap the spider: back to Clawd
+    addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); const tr = `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`; eyes.setAttribute("transform", tr) }, { passive: true });
     const rect = c => c ? (c.g ? ground() : c.getBoundingClientRect()) : ground();
     const ok = c => { const r = c.getBoundingClientRect(); return r.width > 110 && r.top > 50 && r.top < innerHeight - 90 && r.right > 0 && r.left < innerWidth; };
     const spots = () => [...document.querySelectorAll(".tile")].filter(ok);
@@ -3561,27 +3856,17 @@
     function jumpTo(c) {
       const r = rect(c), tx = Math.max(r.left + 6, Math.min(r.right - W - 6, x + (Math.random() - .5) * 240)), ty = surfY(r), d = Math.hypot(tx - x, ty - y);
       if (d < 20) return; dir = tx >= x ? 1 : -1;
-      if (hero) {                                                                    // web-slinger: shoot a web at the sign, then get pulled onto it
-        const ax = Math.max(r.left + 4, Math.min(r.right - 4, tx + W / 2 + dir * 55));
-        J = { fx: x, fy: y, tx, ty, t: 0, d, c, web: true, ax, aim: .2, pull: .38 + d / 1500, dur: .58 + d / 1500 };
-        mode = "jump"; el.classList.remove("walk"); el.classList.add("air"); if (Math.random() < .7) say("Thwip!"); return;
-      }
       J = { fx: x, fy: y, tx, ty, t: 0, dur: .5 + d / 1400, h: 50 + d * .12, c }; mode = "jump"; el.classList.remove("walk"); el.classList.add("air");
     }
     function pickTarget() { const s = spots().filter(c => c !== cur); if (!s.length || Math.random() < .12) return cur && cur.g ? s[0] : { g: 1 }; return s[(Math.random() * s.length) | 0]; }
     function tick(n) {
-      requestAnimationFrame(tick); if (!body.classList.contains("in") || document.hidden) { last = n; return; }
+      requestAnimationFrame(tick); if (!body.classList.contains("in") || document.hidden || hero) { last = n; return; }
       const dt = Math.min(.05, (n - last) / 1000); last = n;
-      if (!cur) { cur = { g: 1 }; x = 60; y = surfY(rect(cur)); }
+      if (!cur) { cur = { g: 1 }; x = innerWidth < 700 ? 90 : 60; y = surfY(rect(cur)); }
       if (mode === "jump") {
         J.t += dt; const u = Math.min(1, J.t / J.dur), r = rect(J.c); J.ty = surfY(r);
-        if (J.web) {
-          const p = Math.min(1, Math.max(0, (J.t - J.aim) / J.pull)), e = 1 - Math.pow(1 - p, 2.2), q = 1 - e;      // yanked by the web: fast start, soft arrival
-          const mx = (J.fx + J.tx) / 2, my = (J.fy + J.ty) / 2 + 22 + J.d * .1;                                 // slight sag like a swing
-          x = q * q * J.fx + 2 * q * e * mx + e * e * J.tx; y = q * q * J.fy + 2 * q * e * my + e * e * J.ty;
-          if (u < 1) webFrame(x, y, J.ax, r.top, Math.min(1, J.t / .14));
-        } else { x = J.fx + (J.tx - J.fx) * u; y = J.fy + (J.ty - J.fy) * u - 4 * J.h * u * (1 - u); }
-        if (u >= 1) { webOff(); if (pend) { pend = false; setTimeout(morph, 400); } cur = J.c.g ? { g: 1 } : J.c; J = null; mode = "idle"; until = n + 1200 + Math.random() * 1500; el.classList.remove("air"); el.classList.remove("land"); void el.offsetWidth; el.classList.add("land"); setTimeout(() => el.classList.remove("land"), 350); }
+        { x = J.fx + (J.tx - J.fx) * u; y = J.fy + (J.ty - J.fy) * u - 4 * J.h * u * (1 - u); }
+        if (u >= 1) { if (pend) { pend = false; setTimeout(morph, 400); } cur = J.c.g ? { g: 1 } : J.c; J = null; mode = "idle"; until = n + 1200 + Math.random() * 1500; el.classList.remove("air"); el.classList.remove("land"); void el.offsetWidth; el.classList.add("land"); setTimeout(() => el.classList.remove("land"), 350); }
       } else {
         const r = rect(cur); y = surfY(r);
         if (!cur.g && !ok(cur)) { jumpTo(pickTarget()); }                              // my card scrolled away: hop somewhere else
@@ -4657,7 +4942,6 @@ html.lg:not(.lite) body .tile { -webkit-backdrop-filter: blur(8px) saturate(1.25
 html.lg.lg-ref:not(.lite) body .tile { -webkit-backdrop-filter: var(--lgf) blur(6px) saturate(1.25); backdrop-filter: var(--lgf) blur(6px) saturate(1.25); }
 .lite-toggle { min-width: 88px; text-align: center; }
 @media (max-width: 600px) {
-  #clawd { display: none !important; }
   body { padding-bottom: 96px; }
 }
 .proj .pv { width: 140px; }
