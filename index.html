@@ -1719,10 +1719,19 @@
       if (linked || !ctx || ctx.state !== "running") return;
       try { const src = ctx.createMediaElementSource(audio); gain = ctx.createGain(); gain.gain.value = v; src.connect(gain); gain.connect(ctx.destination); linked = true; } catch (e) {}
     };
-    const hook = () => {
-      if (linked) return;
-      try { if (!ctx) ctx = new AC(); if (ctx.state === "running") link(); else { const r = ctx.resume(); r && r.then ? r.then(link, () => {}) : link(); } } catch (e) {}
+    const hook = () => {                                               // returns a promise so go() can wait until the gain is linked before play()
+      if (linked) return Promise.resolve();
+      try {
+        if (!ctx) {
+          ctx = new AC();
+          ctx.onstatechange = () => { if (ctx.state === "running") link(); else { try { const r = ctx.resume(); r && r.catch && r.catch(() => {}); } catch (e) {} } };   // iOS: "interrupted"/"suspended" -> try to come back
+        }
+        if (ctx.state === "running") { link(); return Promise.resolve(); }
+        const r = ctx.resume();
+        return r && r.then ? r.then(link, () => {}) : (link(), Promise.resolve());
+      } catch (e) { return Promise.resolve(); }
     };
+    audio.__unlock = hook;                                             // go() calls this inside the tap, before audio.play()
     ["touchend", "pointerup", "click", "keydown"].forEach(ev => document.addEventListener(ev, hook, { capture: true, passive: true }));
     audio.addEventListener("play", hook); audio.addEventListener("playing", hook);
   })();
@@ -2539,7 +2548,11 @@
     document.querySelector('meta[name="theme-color"]').content = "#02030a";
     PRISM.start();                                      // particles + stars only start once the enter screen is leaving
     SWARM.run();                                        // swarm rebuild, in sync with the #enter fade
-    if (CONFIG.music.src) audio.play().catch(() => {});
+    if (CONFIG.music.src) {
+      // iPhone has no audio.volume: link the GainNode first (inside this tap), then start playing so the slider works from the first second
+      const u = audio.__unlock ? Promise.race([audio.__unlock(), new Promise(r => setTimeout(r, 400))]) : Promise.resolve();
+      u.then(() => audio.play()).catch(() => audio.play().catch(() => {}));
+    }
     setTimeout(() => enter.remove(), 1000);
   }
   enter.addEventListener("click", e => {
