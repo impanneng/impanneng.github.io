@@ -3918,7 +3918,15 @@
         setTimeout(() => { el.classList.remove("morph-in"); morphing = false; }, 460);
       }, reduce ? 0 : 420);
     }
-    fl.addEventListener("click", () => { if (!hero && !morphing && mode !== "jump" && window.__miles) window.__miles.prime(); morph(); });   // prime() starts the audio inside the tap (iOS needs that)
+    fl.addEventListener("click", () => {
+      if (!hero && !morphing && mode !== "jump" && window.__miles) {
+        if (window.__miles.shaking()) return;
+        window.__miles.prime();                                                      // starts the audio inside the tap (iOS needs that)
+        window.__miles.shake(fl, 1000, morph);                                       // everything rumbles for ~1s, THEN the spider / Miles mode appears
+        return;
+      }
+      morph();
+    });
     addEventListener("spider:poke", () => { if (hero) morph(); });       // tap the spider: back to Clawd
     addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = fl.getBoundingClientRect(); const tr = `translate(${Math.max(-1, Math.min(1, (e.clientX - r.left - 33) / 250)) * .5} ${Math.max(-1, Math.min(1, (e.clientY - r.top - 24) / 250)) * .4})`; eyes.setAttribute("transform", tr) }, { passive: true });
     const rect = c => c ? (c.g ? ground() : c.getBoundingClientRect()) : ground();
@@ -5614,6 +5622,30 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
     }, 40);
   }
 
+  /* ---------- 1 second of rumble before the change ---------- */
+  let shaking = false;
+  function shake(clawdEl, ms, done) {
+    if (reduce.matches) { done && done(); return; }
+    shaking = true; injectCSS();
+    const els = tiles(); if (clawdEl) els.push(clawdEl);
+    const N = Math.max(8, Math.round(ms / 40));
+    els.forEach(el => {
+      if (!el.animate) return;
+      const fr = [];
+      for (let k = 0; k <= N; k++) {
+        const amp = .8 + 6.5 * Math.pow(k / N, 1.4);                                  // the shaking builds up
+        fr.push({ translate: `${((rnd() - .5) * 2 * amp).toFixed(1)}px ${((rnd() - .5) * 1.4 * amp).toFixed(1)}px`, rotate: `${((rnd() - .5) * .5 * amp * (el === clawdEl ? 2 : 1)).toFixed(2)}deg` });
+      }
+      fr.push({ translate: "0 0", rotate: "0deg" });
+      el.animate(fr, { duration: ms, easing: "linear" });
+    });
+    const w = document.createElement("div"); w.style.cssText = "position:fixed;inset:0;z-index:55;pointer-events:none";
+    w.animate([{ boxShadow: "inset 0 0 0 rgba(225,29,46,0)" }, { boxShadow: "inset 0 0 90px rgba(225,29,46,.35)", offset: .6 }, { boxShadow: "inset 0 0 190px rgba(225,29,46,.75)" }], { duration: ms, easing: "ease-in", fill: "forwards" });
+    body.appendChild(w);
+    try { navigator.vibrate && navigator.vibrate([60, 40, 80, 40, 100, 40, 140, 40, 180, 40, 220]); } catch (e) {}
+    setTimeout(() => { shaking = false; w.remove(); done && done(); }, ms);
+  }
+
   /* ---------- public API used by the Clawd code ---------- */
   function prime() {                                                     // runs inside the tap: start the (silent) audio so iOS lets it play
     try { clearTimeout(resumeTm); ensureAudio(); wireGain(); mk = 0; setV(0); const p = mAudio.play(); p && p.catch && p.catch(() => {}); } catch (e) {}
@@ -5638,7 +5670,7 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
     mkT = 0; fadeLoop();                                                 // spider track fades out ...
     clearTimeout(resumeTm); resumeTm = setTimeout(() => { if (window.__musicDuck) window.__musicDuck(false); }, 900);   // ... then the playlist continues where it was
   }
-  window.__miles = { prime, enter, exit, active: () => on, audio: () => mAudio };
+  window.__miles = { prime, enter, exit, shake, shaking: () => shaking, active: () => on, audio: () => mAudio };
 })();
 </script>
 </body>
