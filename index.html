@@ -5539,7 +5539,7 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
   }
 
   /* ---------- glitch helpers (Web Animations, so they never fight the cards' own CSS animations) ---------- */
-  function glitch(el, I, delay) {
+  function glitch(el, I, delay, dur) {
     if (!el || !el.animate || reduce.matches) return; I = I || 1;
     const fr = [];
     for (let k = 0; k < 6; k++) {
@@ -5549,7 +5549,7 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
         clipPath: k % 3 === 2 ? "inset(0%)" : `inset(${(rnd() * 45) | 0}% 0% ${(rnd() * 45) | 0}% 0%)` });
     }
     fr.push({ translate: "0 0", filter: "none", clipPath: "inset(0%)" });
-    el.animate(fr, { duration: 260 + 80 * I, delay: delay || 0, easing: "steps(7, end)" });
+    el.animate(fr, { duration: dur || 260 + 80 * I, delay: delay || 0, easing: "steps(7, end)" });
   }
   const tiles = () => [...document.querySelectorAll(".tile")];
   function bar() {                                                       // one thin coloured scan bar flicking across the screen
@@ -5590,7 +5590,8 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
   function sched() {                                                     // random cards glitch now and then while the mode is on
     clearTimeout(gTimer); if (!on) return;
     gTimer = setTimeout(() => {
-      if (!document.hidden && !reduce.matches) {
+      const synced = mAudio && !mAudio.paused && mAudio.currentTime > 0;                  // the track drives the glitches; random ones only if it is not playing
+      if (!document.hidden && !reduce.matches && !synced) {
         const ts = tiles().filter(t => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
         if (ts.length) { glitch(pick(ts), .8); if (rnd() < .35) glitch(pick(ts), .6, 90); }
         if (rnd() < .3) bar();
@@ -5620,6 +5621,31 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
       setV(mk * userVol());
       if (mkT === 0 && mk <= .001) { clearInterval(fadeTm); fadeTm = 0; if (mAudio) { mAudio.pause(); try { mAudio.currentTime = 0; } catch (e) {} } setV(0); }
     }, 40);
+  }
+
+  /* ---------- glitches synced to whatsupdanger.mp3 ----------
+     GL = [time in seconds, strength]. Found by analysing the file: sudden broadband bursts / gate-style stutter edges
+     (strength 1 = big hit, .6 = small hit). The page fires them when audio.currentTime passes each time. */
+  const GL = [[0.95,0.6],[6.46,0.6],[6.9,1],[7.2,1],[8.46,0.6],[8.88,0.6],[11.13,1],[11.99,1],[13.83,0.6],[13.98,1],[14.45,1],[14.6,1],[14.93,1],[15.08,1],[15.23,1],[15.56,1],[15.71,1],[15.87,1],[16.51,0.6],[17.02,0.6],[18.41,0.6],[18.89,0.6],[19.04,1],[19.41,1],[19.64,1],[19.96,1],[20.12,1],[20.27,1],[20.6,1],[20.75,1],[20.9,1],[21.23,1],[21.4,0.6],[21.55,1],[21.86,1],[22.02,0.6],[22.16,1],[23.41,0.6],[23.9,1],[24.04,0.6],[24.57,1],[24.71,1],[25.21,1],[25.36,1],[25.83,1],[25.97,1],[26.27,1],[26.59,1],[26.91,1],[27.23,1],[27.53,1],[27.78,0.6],[28.46,0.6],[29.74,1],[30.37,1],[33.19,0.6],[35.45,0.6],[36.21,1],[37.98,1],[39.47,0.6],[41.05,1],[41.76,1],[44.29,0.6],[44.92,0.6],[45.24,0.6],[45.56,0.6],[47.45,1],[47.74,1],[50.25,0.6],[51.87,1],[52.49,1],[53.7,1],[56.01,0.6],[56.52,1]];
+  const LEAD = .05;                                                      // fire a touch early so the picture lands with the sound
+  let tickId = 0, lastCT = -1;
+  const onscreen = t => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  function hit(I) {
+    if (reduce.matches) return;
+    const vis = tiles().filter(onscreen); if (!vis.length) return;
+    if (I >= 1) { vis.forEach((t, i) => glitch(t, 1.5, i * 16, 170)); bar(); if (rnd() < .6) bar(); }
+    else { vis.sort(() => rnd() - .5).slice(0, 2).forEach((t, i) => glitch(t, .9, i * 40, 150)); if (rnd() < .4) bar(); }
+    window.__miles && (window.__miles.hits = (window.__miles.hits || 0) + 1);
+  }
+  function tick() {
+    tickId = requestAnimationFrame(tick);
+    if (!on || !mAudio || mAudio.paused || document.hidden) { lastCT = -1; return; }
+    const ct = mAudio.currentTime + LEAD;
+    if (lastCT < 0) { if (ct < 1.5) lastCT = 0; else { lastCT = ct; return; } }          // track just started: count from 0 so the opening hit is not missed
+    else if (ct < lastCT - .2 || ct - lastCT > 1.2) { lastCT = ct; return; }              // loop restart or seek: just re-sync
+    let best = null; for (const e of GL) if (e[0] > lastCT && e[0] <= ct && (!best || e[1] >= best[1])) best = e;
+    if (best) hit(best[1]);                                              // a slow frame that spans several events fires only the strongest one
+    lastCT = ct;
   }
 
   /* ---------- 1 second of rumble before the change ---------- */
@@ -5657,12 +5683,12 @@ html body.miles .hero h1, html body.miles header h1, html body.miles .logo { tex
     fx = document.createElement("div"); fx.id = "miles-fx"; body.appendChild(fx);
     if (window.__setTheme) window.__setTheme("miles");
     if (window.__musicDuck) window.__musicDuck(true);
-    ensureAudio(); wireGain(); if (mAudio.paused) { const p = mAudio.play(); p && p.catch && p.catch(() => {}); }
-    mkT = 1; fadeLoop();
+    ensureAudio(); wireGain(); try { mAudio.currentTime = 0; } catch (e) {} if (mAudio.paused) { const p = mAudio.play(); p && p.catch && p.catch(() => {}); }
+    mk = .35; mkT = 1; fadeLoop(); lastCT = -1; if (!tickId) tickId = requestAnimationFrame(tick);
     burst(); stickers(); sched();
   }
   function exit() {
-    if (!on) return; on = false; window.__milesOn = false; clearTimeout(gTimer);
+    if (!on) return; on = false; window.__milesOn = false; clearTimeout(gTimer); cancelAnimationFrame(tickId); tickId = 0;
     document.querySelectorAll(".mpop").forEach(e => e.remove());
     tiles().forEach(t => glitch(t, 1.1));                               // one last glitch while everything switches back
     body.classList.remove("miles"); if (fx) { fx.remove(); fx = null; }
